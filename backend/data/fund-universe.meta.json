@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-23T10:54:41.912885+00:00",
+  "generated_at": "2026-11-30T11:52:38.568367+00:00",
   "source": "eastmoney fundcode_search.js",
-  "fund_count": 28405,
-  "sha256": "f81fd9cda9924045ca5780e23f106d6b5a4522bfe8d27e894ecdf8b799b02cae"
+  "fund_count": 28652,
+  "sha256": "9ee65262e9efd67d96518e8b6607ea588caaf45576e34f7ac89bf41dcaf5c5a8"
 }
