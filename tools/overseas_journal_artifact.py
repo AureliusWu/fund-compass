@@ -34,10 +34,11 @@ REPOSITORY = "AureliusWu/fund-compass"
 WORKFLOW_PATH = ".github/workflows/overseas-accuracy.yml"
 PROTOCOL_PATHS = ("tools/overseas_journal_artifact.py", "tools/record_overseas_ops.py",
                   "tools/overseas_run_journal.py", WORKFLOW_PATH)
-MANIFEST_PATH = "docs/archive/overseas-journal-cutover-20261031.json"
-SEED_PATH = "docs/archive/overseas-run-journal-20261031.json"
+MANIFEST_PATH = "docs/archive/overseas-journal-cutover-20261130.json"
+SEED_PATH = "docs/archive/overseas-run-journal-20261130.json"
 PROFILE = "overseas-ops-artifact-1"
 MANIFEST_PROFILE = "overseas-ops-cutover-1"
+RECOVERY_MANIFEST_PROFILE = "overseas-ops-recovery-cutover-1"
 ARTIFACT_PREFIX = "overseas-public-journal-"
 FILE_NAME = "overseas-run-journal.json"
 MAX_JSON = 8 * 1024 * 1024
@@ -56,7 +57,7 @@ _ENVELOPE_KEYS = {"profile", "repository", "workflow_id", "run_id", "attempt", "
 class ArtifactError(ValueError):
     def __init__(self, reason="history_invalid"):
         if reason not in {"history_invalid", "history_missing", "api_failed", "bounds_exceeded",
-                          "binding_invalid", "config_invalid", "output_failed"}:
+                          "binding_invalid", "config_invalid", "output_failed", "cutover_check_required"}:
             reason = "history_invalid"
         self.reason = reason
         super().__init__(reason)
@@ -221,7 +222,8 @@ class GitHubAPI:
 
 def load_cutover(root, *, observed_at):
     manifest = _json(_regular(root, MANIFEST_PATH, 4096), 4096)
-    if set(manifest) != _MANIFEST_KEYS or manifest["profile"] != MANIFEST_PROFILE or manifest["repository"] != REPOSITORY:
+    if (set(manifest) != _MANIFEST_KEYS or manifest["profile"] not in (MANIFEST_PROFILE, RECOVERY_MANIFEST_PROFILE)
+            or manifest["repository"] != REPOSITORY):
         _reject("config_invalid")
     _integer(manifest["workflow_id"])
     _integer(manifest["legacy_last_run_number"])
@@ -457,11 +459,12 @@ class Context:
     _output: Path | None = None
 
 
-def restore(root, identity, *, observed_at, api=None):
+def restore(root, identity, *, observed_at, api=None, check_only=False):
     """Read latest completed new-protocol attempt or explicit first-run seed."""
     if (type(identity) is not dict or set(identity) != {"run_id", "attempt", "source_sha", "mode"}
         or identity.get("attempt") != 1 or type(identity.get("attempt")) is not int
-        or identity.get("mode") not in ("scheduled", "manual")):
+        or identity.get("mode") not in ("scheduled", "manual")
+        or type(check_only) is not bool or (check_only and identity["mode"] != "manual")):
         _reject("binding_invalid")
     _integer(identity["run_id"])
     _sha(identity["source_sha"], 40)
@@ -504,8 +507,19 @@ def restore(root, identity, *, observed_at, api=None):
         _reject("history_missing")
     if selected is not None and not _protocol(api, selected, manifest):
         _reject("binding_invalid")
-    raw = seed if selected is None else _decode_envelope(
-        _artifact(api, selected), selected, observed_at=observed_at, seed=seed)
+    last_initial_check = (manifest["legacy_last_run_number"] + 2
+                          if manifest["profile"] == RECOVERY_MANIFEST_PROFILE else 0)
+    if current["run_number"] <= last_initial_check and not check_only:
+        _reject("cutover_check_required")
+    raw = seed
+    if selected is not None:
+        envelope = _artifact(api, selected)
+        raw = _decode_envelope(envelope, selected, observed_at=observed_at, seed=seed)
+        if selected["run_number"] <= last_initial_check and (
+            selected["conclusion"] != "success" or selected["event"] != "workflow_dispatch"
+            or envelope["checkpoint"] != "check_only" or raw != seed
+        ):
+            _reject("cutover_check_required")
     return Context(dict(identity), manifest["workflow_id"], raw, selected), raw
 
 

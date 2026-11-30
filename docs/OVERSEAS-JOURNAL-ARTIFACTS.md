@@ -32,3 +32,13 @@
 GitHub Artifact 不是永久灾备，过期或删除的 Artifact 可能完全不出现在 API 中。缺失前序或编号缺口必须停，不循环下载/上传、不改账号/源、不自动重置。保留原 run/Artifact/错误，按固定 archive/bundle 与可用累计 Artifact 另做显式、审查后的新 cutover；不能伪造事件。协议四文件改变同样需要审查存储迁移，不能随手改 manifest OID 洗掉不兼容历史。
 
 此实现不修改套餐、不启用额外云资源或付费超额；Artifact 仍受仓库自身额度和 90 天保留设置约束，不承诺永久免费持久化。实际自然任务、API/源恢复及发布门禁独立验收。
+
+## 2026-11-30 断链恢复
+
+[第 104 轮](https://github.com/AureliusWu/fund-compass/actions/runs/45666046597) 的累计工件 `15046808642` 是最后一份通过核验的检查点。下载 ZIP 的 SHA-256 为 `354d5daba594c0b1762111ef6043a698b1dd1df8ce7c7dcc7676f2579973fb9b`。原始日记 9,900 字节、21 条事件，SHA-256 为 `d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b`，包含原 10 月归档的完整事件前缀。
+
+[第 105 轮](https://github.com/AureliusWu/fund-compass/actions/runs/45866097415) 在读日记时报 `history_invalid`，[第 106 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46037718794) 报 `history_missing`。两轮都停在 producer 之前，都未上传累计工件。GitHub 保留了原生失败记录；恢复归档沿用第 104 轮原字节，不为两轮补写事件。
+
+新归档 `docs/archive/overseas-run-journal-20261130.json` 和 `docs/archive/overseas-journal-cutover-20261130.json` 使用 `overseas-ops-recovery-cutover-1`。原 10 月归档仍可审计。新边界固定在第 106 轮结束后一秒，`legacy_tip` 记录该轮源 SHA。生效前先核工作流历史与队列、暂停部署设置及 main。若已出现后续跑次，须重新核定边界，不能沿用当前清单。
+
+新边界后的第 107、108 轮必须是两次独立的 `journal_check_only=true` 手动运行。第二轮只接受第一轮原生成功且已发布的 `check_only` 工件，金融任务只接受通过第二轮的日记。两轮需逐一核对 SHA、字节数、事件数和来源。仓库测试及离线回放只验证恢复逻辑，GitHub 两轮真实工件仍是恢复验收依据。
