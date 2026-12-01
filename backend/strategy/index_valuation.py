@@ -27,11 +27,13 @@ def _beijing_today(now: datetime | None = None) -> date:
 
 
 def _age_days(raw_date: str | None, today: date | None = None) -> int | None:
-    if not raw_date:
+    if not isinstance(raw_date, str):
         return None
     try:
-        observed = datetime.strptime(raw_date[:10], "%Y-%m-%d").date()
-    except (TypeError, ValueError):
+        observed = date.fromisoformat(raw_date)
+    except ValueError:
+        return None
+    if observed.isoformat() != raw_date:
         return None
     return ((today or _beijing_today()) - observed).days
 
@@ -43,9 +45,10 @@ def _is_fresh(raw_date: str | None, today: date | None = None) -> bool:
     return 0 <= age <= MAX_VALUATION_AGE_DAYS
 
 
-def _item_date(item: dict, snapshot_updated: str | None = None) -> str | None:
+def _item_date(item: dict) -> str | None:
     raw = item.get("date")
-    return raw if isinstance(raw, str) and raw else snapshot_updated
+    # The snapshot's newest row must not renew an undated index observation.
+    return raw if isinstance(raw, str) and raw else None
 
 
 def status(today: date | None = None) -> dict:
@@ -69,7 +72,7 @@ def status(today: date | None = None) -> dict:
         for item in indices
         if item.get("pe_pct") is not None
         and _canonical_index_name(item.get("name"))
-        and _is_fresh(_item_date(item, updated), today)
+        and _is_fresh(_item_date(item), today)
     }
     mapped_usable_indices = mapped_names & fresh_usable_names
     mapped_known_indices = mapped_names & usable_names
@@ -165,7 +168,7 @@ def lookup(fund_code: str) -> dict | None:
     indices = _valuation_data.get("indices", [])
     for idx in indices:
         if _canonical_index_name(idx.get("name")) == index_name:
-            if not _is_fresh(_item_date(idx, _valuation_data.get("updated"))):
+            if not _is_fresh(_item_date(idx)):
                 return None
             if idx.get("pe_pct") is None:
                 return None  # PE 分位缺失则回退
@@ -200,10 +203,12 @@ def unavailable_reason(fund_code: str) -> str | None:
     indices = _valuation_data.get("indices", [])
     for idx in indices:
         if _canonical_index_name(idx.get("name")) == index_name:
-            if not _is_fresh(_item_date(idx, _valuation_data.get("updated"))):
-                return f"已映射至 {index_name}，但指数估值数据已过期"
             if idx.get("pe_pct") is None:
                 return f"已映射至 {index_name}，但 PE 分位缺失"
+            if _age_days(_item_date(idx)) is None:
+                return f"已映射至 {index_name}，但指数估值来源日期缺失或无效"
+            if not _is_fresh(_item_date(idx)):
+                return f"已映射至 {index_name}，但指数估值数据已过期"
             return None
     if not _is_fresh(_valuation_data.get("updated")):
         return f"已映射至 {index_name}，但指数估值数据已过期"
