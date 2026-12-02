@@ -72,6 +72,17 @@ class TestLookupHit:
 
 
 class TestLookupFallback:
+    @pytest.mark.parametrize("source_date", [None, "", TODAY + "junk", TODAY.replace("-", ""), "2026-02-30"])
+    def test_snapshot_date_never_renews_an_undated_or_invalid_index(self, monkeypatch, source_date):
+        import strategy.index_valuation as iv
+
+        invalid = {**SAMPLE_VALUATION, "indices": [{**SAMPLE_VALUATION["indices"][0], "date": source_date}]}
+        monkeypatch.setattr(iv, "_valuation_data", invalid)
+        monkeypatch.setattr(iv, "_index_map", {"510300": "沪深300"})
+        assert iv.lookup("510300") is None
+        assert iv.status()["usable"] is False
+        assert "来源日期缺失或无效" in iv.unavailable_reason("510300")
+
     def test_stale_data_is_rejected(self, monkeypatch):
         import strategy.index_valuation as iv
 
