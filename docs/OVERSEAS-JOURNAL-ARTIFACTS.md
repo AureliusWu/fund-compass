@@ -37,10 +37,10 @@ GitHub Artifact 不是永久灾备，过期或删除的 Artifact 可能完全不
 
 [第 104 轮](https://github.com/AureliusWu/fund-compass/actions/runs/45666046597) 的累计工件 `15046808642` 是最后一份通过核验的检查点。下载 ZIP 的 SHA-256 为 `354d5daba594c0b1762111ef6043a698b1dd1df8ce7c7dcc7676f2579973fb9b`。原始日记 9,900 字节、21 条事件，SHA-256 为 `d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b`，包含原 10 月归档的完整事件前缀。
 
-[第 105 轮](https://github.com/AureliusWu/fund-compass/actions/runs/45866097415)在读日记时报 `history_invalid`。[第 106 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46037718794)和[第 107 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46497695983)均报 `history_missing`。三轮的原生失败由 GitHub 保留，累计日记继续使用第 104 轮的原始 21 条。
+[第 105 轮](https://github.com/AureliusWu/fund-compass/actions/runs/45866097415)在读日记时报 `history_invalid`。[第 106 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46037718794)、[第 107 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46497695983)和[第 108 轮](https://github.com/AureliusWu/fund-compass/actions/runs/46802448842)均报 `history_missing`。四轮的原生失败由 GitHub 保留，累计日记继续使用第 104 轮的原始 21 条。
 
-新归档 `docs/archive/overseas-run-journal-20261130.json` 和 `docs/archive/overseas-journal-cutover-20261130.json` 使用 `overseas-ops-recovery-cutover-1`。新边界固定在第 107 轮结束后一秒，`legacy_tip` 记录该轮源 SHA。生效前重新核对工作流历史与队列、部署暂停设置及 main。若已出现后续跑次，应重新登记边界。
+新归档 `docs/archive/overseas-run-journal-20261130.json` 和 `docs/archive/overseas-journal-cutover-20261130.json` 使用 `overseas-ops-recovery-cutover-1`。新边界固定在第 108 轮结束后一秒，即北京时间 2026-12-02 11:25:57。`legacy_tip` 记录该轮源 SHA。生效前重新核对工作流历史与队列、部署暂停设置及 main。若已出现后续跑次，应重新登记边界。
 
 Git 对恢复归档关闭换行转换，确保 Windows 检出后的字节也匹配上面的 SHA-256。
 
-新边界后的第 108、109 轮必须是两次独立的 `journal_check_only=true` 手动运行。第二轮读取第一轮原生成功且已发布的 `check_only` 工件，通过第二轮后才可运行金融任务。两轮逐一核对 SHA、字节数、事件数和来源。恢复验收以 GitHub 两轮真实工件为依据。
+新边界后的第 109、110 轮必须是两次独立的 `journal_check_only=true` 手动运行。第二轮读取第一轮原生成功且已发布的 `check_only` 工件，通过第二轮后才可运行金融任务。两轮逐一核对 SHA、字节数、事件数和来源。恢复验收以 GitHub 两轮真实工件为依据。

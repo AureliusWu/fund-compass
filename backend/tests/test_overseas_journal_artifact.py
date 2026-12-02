@@ -464,16 +464,19 @@ def test_manifest_duplicate_keys_and_nonfinite_json_rejected(tmp_path):
 
 
 def test_adopted_recovery_seed_binds_exact_protocol_and_preserves_previous_records():
-    now = "2026-12-01T02:00:00Z"
+    now = "2026-12-02T04:00:00Z"
     document, raw = store.load_cutover(ROOT, observed_at=now)
     archived = (ROOT / "docs/archive/overseas-run-journal-20261031.json").read_bytes()
     baseline = store.journal.decode(archived, observed_at=now)["events"]
     events = store.journal.decode(raw, observed_at=now)["events"]
     assert document["profile"] == store.RECOVERY_MANIFEST_PROFILE
-    assert document["legacy_last_run_number"] == 107
+    assert document["legacy_last_run_number"] == 108
+    assert document["cutover_utc"] == "2026-12-02T03:25:57Z"
     assert events[:len(baseline)] == baseline and events[-1]["run_id"] == 45666046597
     assert len(events) == 21 and len(raw) == 9900
-    assert {45866097415, 46037718794, 46497695983}.isdisjoint(event["run_id"] for event in events)
+    assert {45866097415, 46037718794, 46497695983, 46802448842}.isdisjoint(
+        event["run_id"] for event in events
+    )
     for path, sha in document["protocol_blobs"].items():
         body = (ROOT / path).read_bytes().replace(b"\r\n", b"\n")
         header = f"blob {len(body)}\x00".encode("ascii")
