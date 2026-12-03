@@ -19,20 +19,34 @@
 
 ## 本地开发
 
-```bash
-# 后端
-cd backend
-pip install -r requirements.txt -r requirements-dev.txt
-pytest
-uvicorn main:app --reload --port 8000
+后端使用 Python 3.12。以下后端和前端示例各自从仓库根目录开始。
 
-# 前端
+```bash
+cd backend
+python -m pip install -r requirements-dev.lock
+python -m pip check
+python -m pytest
+python -m uvicorn main:app --reload --port 8000
+```
+
+默认使用本机 SQLite，不需要线上凭据。需要独立的本地配置时，参照 [backend/.env.example](backend/.env.example) 创建 `backend/.env`，并在上述 `uvicorn` 命令末尾加 `--env-file .env`。生产环境变量见部署文档。
+
+```bash
 cd frontend
 npm ci
 npm run test
 npm run type-check
 npm run build
 ```
+
+后端直接依赖维护在 `backend/requirements.txt` 与 `backend/requirements-dev.txt`；对应锁文件包含传递依赖。改依赖后，在 `backend/` 用 `uv` 更新两个锁，并重新跑测试：
+
+```bash
+uv pip compile --universal --python-version 3.12 requirements.txt -o requirements.lock
+uv pip compile --universal --python-version 3.12 -c requirements.lock requirements.txt requirements-dev.txt -o requirements-dev.lock
+```
+
+此次锁定用于本地开发与 CI；线上部署配置和既有发布门禁不变。
 
 ## AI / 维护者入口
 
