@@ -24,15 +24,21 @@
 
 ## 常用命令
 
+下面两段各自从仓库根目录开始。Python 环境用 3.12；本地和 CI 的安装说明与锁文件刷新命令见 `README.md`。不要使用线上 Token 或数据库做本地验证。
+
 ```bash
 cd frontend
+npm ci
 npm run test
 npm run type-check
 npm run build
+```
 
+```bash
 cd backend
-pytest
-uvicorn main:app --reload --port 8000
+python -m pip install -r requirements-dev.lock
+python -m pytest
+python -m uvicorn main:app --reload --port 8000
 ```
 
 ## 核心约定

@@ -84,10 +84,8 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
-      - run: pip install -r requirements.txt -r requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.lock
+      - run: python -m pip install -r requirements-dev.lock
       - run: pip check
       - run: pytest
 
@@ -147,12 +145,10 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
+          cache-dependency-path: backend/requirements-dev.lock
       - name: Install cross-runtime test dependencies
         run: |
-          python -m pip install -r ../backend/requirements.txt -r ../backend/requirements-dev.txt
+          python -m pip install -r ../backend/requirements-dev.lock
           python -m pip check
       - name: Verify real machine cross-runtime contract
         timeout-minutes: 2

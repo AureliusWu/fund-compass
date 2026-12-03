@@ -21,5 +21,6 @@ venv/
 .pytest_cache/
 
 # local env
+.env
 *.local
 .env.local
