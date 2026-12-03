@@ -235,7 +235,7 @@ def test_history_restore_uses_only_fixed_artifact_store_and_no_git_ref(monkeypat
         return context, raw
     monkeypatch.setattr(ops.artifact_store, "restore", restore)
     assert ops._read_ops_history(IDENTITY) == (context, raw)
-    assert calls == [(ops.ROOT, IDENTITY, {"observed_at": ops._clock(END)})]
+    assert calls == [(ops.ROOT, IDENTITY, {"observed_at": ops._clock(END), "check_only": False})]
 
 
 def test_failed_history_query_is_not_treated_as_absent(monkeypatch):
@@ -416,7 +416,10 @@ def test_journal_check_only_has_zero_producer_financial_calendar_or_event_calls(
     context, calls = object(), []
     monkeypatch.setattr(ops, "_identity", lambda: identity.copy())
     monkeypatch.setenv("OVERSEAS_JOURNAL_CHECK_ONLY", "true")
-    monkeypatch.setattr(ops, "_read_ops_history", lambda actual: (context, raw))
+    def read_history(actual, *, check_only):
+        assert actual == identity and check_only is True
+        return context, raw
+    monkeypatch.setattr(ops, "_read_ops_history", read_history)
     for name in ("_calendar", "_publish_financial", "_dispatch", "_event", "_append_ops"):
         monkeypatch.setattr(ops, name, lambda *args, **kwargs: pytest.fail("check-only cannot run business/calendar/event code"))
     monkeypatch.setattr(ops.producer, "run_pipeline", lambda **kwargs: pytest.fail("no provider"))
@@ -445,7 +448,7 @@ def test_failure_after_restore_keeps_state_but_never_fabricates_terminal_event(m
     calls = []
     monkeypatch.setattr(ops, "_identity", lambda: IDENTITY.copy())
     monkeypatch.setenv("OVERSEAS_JOURNAL_CHECK_ONLY", "false")
-    monkeypatch.setattr(ops, "_read_ops_history", lambda identity: (object(), b"synthetic-state"))
+    monkeypatch.setattr(ops, "_read_ops_history", lambda identity, *, check_only: (object(), b"synthetic-state"))
     monkeypatch.setattr(ops, "_publish_ops", lambda *args, checkpoint: calls.append(checkpoint))
     def calendar():
         raise ops.OpsError("calendar_unsupported")
@@ -463,7 +466,7 @@ def runner_mock(monkeypatch, tmp_path, *, fail=None, effective=1, audited=1, aud
     monkeypatch.setattr(ops.auditor, "REPORT", tmp_path / "audit.json")
     monkeypatch.setattr(ops.exporter, "DEFAULT_OUTPUT", tmp_path / "evidence.json")
     monkeypatch.setattr(ops, "_identity", lambda: IDENTITY.copy())
-    monkeypatch.setattr(ops, "_read_ops_history", lambda identity: (None, None))
+    monkeypatch.setattr(ops, "_read_ops_history", lambda identity, *, check_only: (None, None))
     monkeypatch.setenv("OVERSEAS_JOURNAL_CHECK_ONLY", "false")
     monkeypatch.setenv("FUND_API_BASE", "https://synthetic.invalid")
     # Deterministic real-occurrence-shaped fixture, not a live natural window.

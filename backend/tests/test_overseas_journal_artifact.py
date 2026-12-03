@@ -124,6 +124,34 @@ def test_only_first_protocol_run_can_restore_exact_seed(tmp_path):
     assert not any("zip" == method for method, _ in api.calls)
 
 
+def test_recovery_cutover_requires_two_manual_unchanged_checkpoints(tmp_path):
+    document = {**manifest(), "profile": store.RECOVERY_MANIFEST_PROFILE}
+    root = cutover(tmp_path, value=document)
+    for number in (85, 86):
+        current = run(number=number)
+        prior = previous(number=85, conclusion="success") if number == 86 else None
+        blob = zipped(envelope(prior, checkpoint="check_only")) if prior else None
+        api = API(prior=prior, current=current, blob=blob)
+        with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+            store.restore(root, CURRENT, observed_at=NOW, api=api)
+        _, raw = store.restore(root, CURRENT, observed_at=NOW, api=api, check_only=True)
+        assert raw == SEED
+
+    prior = previous(number=86, conclusion="success")
+    api = API(prior=prior, current=run(number=87), blob=zipped(envelope(prior, checkpoint="check_only")))
+    _, raw = store.restore(root, CURRENT, observed_at=NOW, api=api)
+    assert raw == SEED
+
+
+@pytest.mark.parametrize("conclusion,checkpoint", [("failure", "check_only"), ("success", "restored")])
+def test_recovery_cutover_does_not_consume_failed_or_unverified_initial_checkpoint(tmp_path, conclusion, checkpoint):
+    root = cutover(tmp_path, value={**manifest(), "profile": store.RECOVERY_MANIFEST_PROFILE})
+    prior = previous(number=85, conclusion=conclusion)
+    api = API(prior=prior, current=run(number=86), blob=zipped(envelope(prior, checkpoint=checkpoint)))
+    with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+        store.restore(root, CURRENT, observed_at=NOW, api=api, check_only=True)
+
+
 def test_deleted_all_prior_runs_cannot_rebootstrap_a_later_run_number(tmp_path):
     api = API(current=run(number=86))
     with pytest.raises(store.ArtifactError, match="history_missing"):
@@ -433,6 +461,26 @@ def test_manifest_duplicate_keys_and_nonfinite_json_rejected(tmp_path):
         path.write_bytes(raw)
         with pytest.raises(store.ArtifactError):
             store.load_cutover(root, observed_at=NOW)
+
+
+def test_adopted_recovery_seed_binds_exact_protocol_and_preserves_previous_records():
+    now = "2026-12-02T04:00:00Z"
+    document, raw = store.load_cutover(ROOT, observed_at=now)
+    archived = (ROOT / "docs/archive/overseas-run-journal-20261031.json").read_bytes()
+    baseline = store.journal.decode(archived, observed_at=now)["events"]
+    events = store.journal.decode(raw, observed_at=now)["events"]
+    assert document["profile"] == store.RECOVERY_MANIFEST_PROFILE
+    assert document["legacy_last_run_number"] == 108
+    assert document["cutover_utc"] == "2026-12-02T03:25:57Z"
+    assert events[:len(baseline)] == baseline and events[-1]["run_id"] == 45666046597
+    assert len(events) == 21 and len(raw) == 9900
+    assert {45866097415, 46037718794, 46497695983, 46802448842}.isdisjoint(
+        event["run_id"] for event in events
+    )
+    for path, sha in document["protocol_blobs"].items():
+        body = (ROOT / path).read_bytes().replace(b"\r\n", b"\n")
+        header = f"blob {len(body)}\x00".encode("ascii")
+        assert hashlib.sha1(header + body).hexdigest() == sha
 
 
 def test_check_only_preserves_exact_journal_bytes_and_records_no_event(tmp_path, monkeypatch):

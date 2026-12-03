@@ -200,7 +200,9 @@ def _assert_overseas_publication_contract() -> None:
     restore = _function(tree, "_read_ops_history")
     assert len(_calls(restore, "artifact_store.restore")) == 1
     _expression(_calls(restore, "artifact_store.restore")[0],
-                'artifact_store.restore(ROOT, identity, observed_at=_clock(_now()))')
+                'artifact_store.restore(ROOT, identity, observed_at=_clock(_now()), check_only=check_only)')
+    _expression(_calls(run, "_read_ops_history")[0],
+                '_read_ops_history(identity, check_only=check_only == "true")')
     assert len(_calls(tree, "_push_once")) == 1
     assert len(_git_commands(tree, "push")) == len(_calls(push_once, "_command")) == 1
     _expression(_git_commands(push_once, "push")[0],
