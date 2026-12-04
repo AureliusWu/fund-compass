@@ -19,20 +19,26 @@
 
 ## 本地开发
 
-```bash
-# 后端
-cd backend
-pip install -r requirements.txt -r requirements-dev.txt
-pytest
-uvicorn main:app --reload --port 8000
+后端使用 Python 3.12。从仓库根目录进入 `backend/` 并使用虚拟环境。
 
-# 前端
-cd frontend
-npm ci
-npm run test
-npm run type-check
-npm run build
+```bash
+cd backend
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+python -m uvicorn main:app --reload --port 8000
 ```
+
+如需自定义本地数据库或鉴权，复制 [后端环境模板](backend/.env.example) 为 `backend/.env`，启动时追加 `--env-file .env`。默认直接使用本地 SQLite。前端不配置 API 地址时，由 Vite 将 `/api` 转发至本地后端。
+
+另开终端，从仓库根目录进入 `frontend/`。
+
+```bash
+cd frontend
+npm ci --include=dev
+npm run dev
+```
+
+前端构建、Worker 类型检查及跨运行时测试见 [CI 工作流](.github/workflows/ci.yml)。
 
 ## AI / 维护者入口
 

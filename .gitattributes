@@ -1,2 +1,10 @@
 tools/overseas-hooks/pre-push text eol=lf
 docs/archive/overseas-run-journal-20261031.json -text
+
+backend/requirements*.in text eol=lf
+backend/requirements*.txt text eol=lf
+tools/requirements-enrich.in text eol=lf
+tools/requirements-enrich.txt text eol=lf
+
+# Source hashes are checked against the exact repository bytes.
+backend/database/turso_scope_*.py text eol=lf
