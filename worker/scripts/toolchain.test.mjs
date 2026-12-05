@@ -7,12 +7,12 @@ const miniflareRequire = createRequire(require.resolve('miniflare'))
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
 
-describe('Miniflare external HTTP toolchain', () => {
-  it('resolves the reviewed security patch through a parent-scoped override', () => {
+describe('Miniflare external network toolchain', () => {
+  it('resolves the reviewed security patches through parent-scoped overrides', () => {
     // This does not patch Wrangler's separately bundled Undici. That upstream
     // security gate remains open even when npm audit reports no advisories.
     expect(manifest.overrides).toEqual({
-      'miniflare@5.20261006.1-alpha': { undici: '7.30.1' },
+      'miniflare@5.20261006.1-alpha': { undici: '7.30.1', ws: '8.23.0' },
     })
     expect(require('wrangler/package.json').version).toBe('4.149.0')
     expect(require('miniflare/package.json').version).toBe('5.20261006.1-alpha')
@@ -21,6 +21,15 @@ describe('Miniflare external HTTP toolchain', () => {
       .filter(([name]) => /(?:^|\/)node_modules\/undici$/.test(name))
       .map(([, entry]) => entry.version)
     expect(lockedUndici).toEqual(['7.30.1'])
+    expect(miniflareRequire('ws/package.json').version).toBe('8.23.0')
+    const lockedWs = Object.entries(lock.packages)
+      .filter(([name]) => /(?:^|\/)node_modules\/ws$/.test(name))
+      .map(([, { version, resolved, integrity }]) => ({ version, resolved, integrity }))
+    expect(lockedWs).toEqual([{
+      version: '8.23.0',
+      resolved: 'https://registry.npmjs.org/ws/-/ws-8.23.0.tgz',
+      integrity: 'sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==',
+    }])
   })
 
   it('supports real local workerd request, response, stream and cancellation paths', async () => {

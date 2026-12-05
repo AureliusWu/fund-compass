@@ -17,7 +17,8 @@
   },
   "overrides": {
     "miniflare@5.20261006.1-alpha": {
-      "undici": "7.30.1"
+      "undici": "7.30.1",
+      "ws": "8.23.0"
     }
   }
 }

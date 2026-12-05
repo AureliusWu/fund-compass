@@ -24,16 +24,17 @@
 
 ## 常用命令
 
-```bash
-cd frontend
-npm run test
-npm run type-check
-npm run build
+各代码目录分别安装锁定依赖。前端和 Worker 用 `npm ci --include=dev`。前端执行 `npm run test`、`npm run type-check`、`npm run build`，Worker 执行 `npm run check` 和 `npm test`。Python 3.12 后端用 `python -m pip install -r requirements.txt -r requirements-dev.txt`，再运行 `python -m pytest` 和 `python -m uvicorn main:app --reload --port 8000`。
 
-cd backend
-pytest
-uvicorn main:app --reload --port 8000
+Python 依赖改动先改 `.in` 文件，再从仓库根目录用以下命令更新对应锁文件。`requirements-dev.in` 以运行时锁定结果作为约束。
+
+```bash
+uv pip compile backend/requirements.in --universal --python-version 3.12 -o backend/requirements.txt
+uv pip compile backend/requirements-dev.in --universal --python-version 3.12 -o backend/requirements-dev.txt
+uv pip compile tools/requirements-enrich.in --universal --python-version 3.12 -o tools/requirements-enrich.txt
 ```
+
+同批记录依赖解析与测试结果。后端本地可从 `backend/.env.example` 创建配置，凭据仅留在本机或既有部署 Secret。
 
 ## 核心约定
 
