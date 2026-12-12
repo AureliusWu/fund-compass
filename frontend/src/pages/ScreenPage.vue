@@ -25,29 +25,52 @@ const type = ref('')
 // ── 基础模式（后端列表，覆盖 ETF/货币/封闭等全量，按类型+关键词）──
 const TYPES = ['', '股票型', '混合型', '债券型', '指数型', 'QDII', 'ETF', '货币型', 'FOF']
 const items = ref<FundListItem[]>([])
-const total = ref(0)
+const total = ref<number | null>(null)
 const page = ref(1)
 const loading = ref(false)
 const finished = ref(false)
+const basicError = ref(false)
+let basicRequest: AbortController | null = null
+// Paging always belongs to the submitted search, even while editing the next query.
+let basicQuery = { q: '', type: '' }
+
+function cancelBasic() {
+  basicRequest?.abort()
+  basicRequest = null
+  loading.value = false
+}
+onBeforeUnmount(cancelBasic)
 
 async function loadBasic() {
-  if (finished.value) return
+  if (mode.value !== 'basic' || finished.value || basicRequest) return
+  const controller = new AbortController()
+  basicRequest = controller
   loading.value = true
+  basicError.value = false
   try {
-    const r = await getFunds({ q: q.value || undefined, type: type.value || undefined, page: page.value, page_size: 20 })
+    const r = await getFunds({ ...basicQuery, page: page.value, page_size: 20 }, controller.signal)
+    if (controller.signal.aborted) return
     total.value = r.total
     items.value.push(...r.items)
     page.value++
-    if (items.value.length >= r.total) finished.value = true
+    finished.value = items.value.length >= r.total || r.items.length === 0
   } catch {
-    showToast('加载失败，后端是否已启动？')
-    finished.value = true
+    if (!controller.signal.aborted) basicError.value = true
   } finally {
-    loading.value = false
+    if (basicRequest === controller) {
+      basicRequest = null
+      loading.value = false
+    }
   }
 }
 function resetBasic() {
-  page.value = 1; items.value = []; finished.value = false; loadBasic()
+  cancelBasic()
+  basicQuery = { q: q.value.trim(), type: type.value }
+  page.value = 1
+  items.value = []
+  total.value = null
+  finished.value = false
+  void loadBasic()
 }
 
 // ── 排行模式（V6-P4：决策质量筛选 + 场景预设）──
@@ -254,13 +277,14 @@ function confirmNlSearch() {
 }
 
 function switchMode(m: 'rank' | 'basic' | 'manager' | 'nl') {
+  if (mode.value === 'basic' && m !== 'basic') cancelBasic()
   if (mode.value === 'nl' && m !== 'nl') cancelNlSearch()
   if (mode.value === 'manager' && m !== 'manager') cancelManagerLoad()
   mode.value = m
   if (m === 'rank') ensureRank()
   else if (m === 'manager') ensureManagers()
   else if (m === 'nl') ensureRank() // NL 依赖排行数据，静默预加载
-  else if (!items.value.length) resetBasic()
+  else if (!items.value.length || basicQuery.q !== q.value.trim() || basicQuery.type !== type.value) resetBasic()
 }
 function pick(t: string) {
   type.value = t
@@ -291,25 +315,25 @@ onMounted(() => {
 <template>
   <div class="page">
     <van-nav-bar title="选基" />
-    <div class="modebar">
-      <span :class="{ on: mode === 'rank' }" @click="switchMode('rank')">排行筛选</span>
-      <span :class="{ on: mode === 'nl' }" @click="switchMode('nl')">AI 选基</span>
-      <span :class="{ on: mode === 'basic' }" @click="switchMode('basic')">全部 / 搜索</span>
-      <span :class="{ on: mode === 'manager' }" @click="switchMode('manager')">基金经理</span>
+    <div class="modebar" role="group" aria-label="选基方式">
+      <button type="button" :aria-pressed="mode === 'rank'" :class="{ on: mode === 'rank' }" @click="switchMode('rank')">排行筛选</button>
+      <button type="button" :aria-pressed="mode === 'nl'" :class="{ on: mode === 'nl' }" @click="switchMode('nl')">AI 选基</button>
+      <button type="button" :aria-pressed="mode === 'basic'" :class="{ on: mode === 'basic' }" @click="switchMode('basic')">全部 / 搜索</button>
+      <button type="button" :aria-pressed="mode === 'manager'" :class="{ on: mode === 'manager' }" @click="switchMode('manager')">基金经理</button>
     </div>
     <van-search v-if="mode !== 'nl'" v-model="q"
       :placeholder="mode === 'manager' ? '输入基金经理姓名（如 张坤）' : mode === 'rank' ? '在排行里搜代码/名称' : '代码 / 名称 / 拼音'"
       @search="mode === 'basic' && resetBasic()" @clear="mode === 'basic' && resetBasic()" />
-    <div class="chips" v-if="mode !== 'manager' && mode !== 'nl'">
-      <span v-for="t in (mode === 'rank' ? RANK_TYPES : TYPES)" :key="t" class="chip" :class="{ on: type === t }" @click="pick(t)">
+    <div class="chips" role="group" aria-label="基金类型" v-if="mode !== 'manager' && mode !== 'nl'">
+      <button type="button" :aria-pressed="type === t" v-for="t in (mode === 'rank' ? RANK_TYPES : TYPES)" :key="t" class="chip" :class="{ on: type === t }" @click="pick(t)">
         {{ t || '全部' }}
-      </span>
+      </button>
     </div>
 
     <!-- 排行模式 -->
     <template v-if="mode === 'rank'">
-      <div class="chips sorts">
-        <span v-for="s in SORTS" :key="s.k" class="chip sm" :class="{ on: sortKey === s.k }" @click="sortKey = s.k">{{ s.label }}</span>
+      <div class="chips sorts" role="group" aria-label="排行排序">
+        <button type="button" :aria-pressed="sortKey === s.k" v-for="s in SORTS" :key="s.k" class="chip sm" :class="{ on: sortKey === s.k }" @click="sortKey = s.k">{{ s.label }}</button>
       </div>
       <div class="filters">
         <label>近1年≥<input v-model="minR1y" type="number" inputmode="decimal" placeholder="%" /></label>
@@ -322,7 +346,7 @@ onMounted(() => {
           <div v-if="rankStale" class="stale-warning">
             排行数据已过期（{{ rankUpdated }}，{{ rankAgeDays }} 天），仅供历史参考；综合质量筛选和 AI 选基已停用。
           </div>
-          <div class="hint">命中 {{ ranked.length }} 只{{ ranked.length > 200 ? '（显示前 200，缩小筛选看更多）' : '' }} · 数据 {{ rankUpdated }}<span class="exp-link" @click="exportRankCSV(rankedTop)">导出 CSV</span></div>
+          <div class="hint">命中 {{ ranked.length }} 只{{ ranked.length > 200 ? '（显示前 200，缩小筛选看更多）' : '' }} · 数据 {{ rankUpdated }}<button type="button" class="exp-link" @click="exportRankCSV(rankedTop)">导出 CSV</button></div>
           <van-cell v-for="f in rankedTop" :key="f.c" :title="f.n" :label="f.c + ' · ' + f.t" @click="router.push('/fund/' + f.c)">
             <template #value>
               <div class="rk-val">
@@ -418,8 +442,9 @@ onMounted(() => {
 
     <!-- 基础模式（后端全量） -->
     <div v-else class="page-body" style="padding-top:8px">
-      <div class="hint">共 {{ total }} 只</div>
-      <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多了" @load="loadBasic">
+      <div v-if="total != null" class="hint" role="status">共 {{ total }} 只</div>
+      <van-list v-model:loading="loading" :error="basicError" :finished="finished"
+        :finished-text="total === 0 ? '未找到匹配的基金，请调整搜索条件' : '没有更多了'" @load="loadBasic">
         <van-cell v-for="it in items" :key="it.code" :title="it.name" :label="it.code + ' · ' + it.type"
           @click="router.push('/fund/' + it.code)">
           <template #right-icon>
@@ -427,6 +452,10 @@ onMounted(() => {
           </template>
         </van-cell>
       </van-list>
+      <div v-if="basicError" class="load-error" role="alert">
+        基金列表加载失败
+        <button type="button" class="retry-btn" @click="loadBasic">重试</button>
+      </div>
     </div>
   </div>
 </template>
@@ -434,20 +463,24 @@ onMounted(() => {
 <style scoped>
 .watch-toggle { display: inline-grid; place-items: center; padding: 8px; margin-left: 4px; min-width: 40px; min-height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); cursor: pointer; }
 .watch-toggle:disabled { opacity: .45; cursor: not-allowed; }.watch-toggle:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.modebar { display: flex; background: var(--card-bg); padding: 8px 16px 0; gap: 18px; }
-.modebar span { font-size: 14px; color: var(--text-muted); padding-bottom: 8px; border-bottom: 2px solid transparent; }
-.modebar span.on { color: var(--teal); font-weight: 600; border-bottom-color: var(--teal); }
+.modebar button, .chip, .exp-link, .retry-btn { border: 0; padding: 0; background: transparent; font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.modebar { display: flex; flex-wrap: wrap; background: var(--card-bg); padding: 4px 12px 0; gap: 0 clamp(4px, 3vw, 18px); }
+.modebar button { min-height: 44px; white-space: nowrap; font-size: 14px; color: var(--text-muted); border-bottom: 2px solid transparent; }
+.modebar button.on { color: var(--teal); font-weight: 600; border-bottom-color: var(--teal); }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px; background: var(--card-bg); }
 .chips.sorts { padding-top: 0; }
-.chip { flex: none; font-size: 13px; padding: 4px 12px; border-radius: 14px; background: var(--chip-bg); color: var(--text-secondary); white-space: nowrap; }
+.chip { flex: none; min-height: 32px; font-size: 13px; padding: 4px 12px; border-radius: 14px; background: var(--chip-bg); color: var(--text-secondary); white-space: nowrap; }
 .chip.sm { font-size: 12px; padding: 3px 10px; }
 .chip.on { background: var(--teal); color: #fff; }
-.filters { display: flex; gap: 12px; padding: 4px 16px 8px; background: var(--card-bg); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 16px 8px; background: var(--card-bg); }
 .filters label { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 4px; }
 .filters input { width: 64px; height: 28px; border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; font-size: 13px; background: var(--card-bg); color: var(--text); }
 .hint { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 .stale-warning { margin-bottom: 8px; padding: 9px 11px; border: 1px solid rgba(200, 150, 62, 0.35); border-radius: 8px; background: var(--nl-tag-warn-bg); color: #9A6A1F; font-size: 12px; line-height: 1.55; }
-.exp-link { color: var(--teal); font-weight: 500; }
+.load-error { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--text-secondary); font-size: 14px; }
+.retry-btn { min-height: 44px; padding: 0 16px; border-radius: var(--radius-sm); background: var(--chip-bg); color: var(--teal); }
+.exp-link { min-height: 36px; flex-shrink: 0; color: var(--teal); font-weight: 500; }
 .rk-val { display: flex; flex-direction: column; align-items: flex-end; }
 .rk-m { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rk-sub { font-size: 11px; color: var(--text-hint); }

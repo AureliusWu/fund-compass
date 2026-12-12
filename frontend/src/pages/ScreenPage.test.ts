@@ -6,6 +6,7 @@ import { parseQuery } from '@/utils/nlselect'
 import { loadManagerDataset, type ManagerDataset } from '@/utils/managers'
 import { useWatchlistStore } from '@/stores/watchlist'
 import { showToast } from 'vant'
+import { getFunds, type FundsResp } from '@/api/client'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('vant', () => ({ showToast: vi.fn() }))
@@ -67,7 +68,7 @@ async function mount(modeLabel = 'AI 选基') {
   }
   app.mount(root); mounted.push(() => app.unmount())
   await settle()
-  const mode = find(root, item => item.tag === 'span' && text(item) === modeLabel)!
+  const mode = find(root, item => item.tag === 'button' && text(item) === modeLabel)!
   ;(mode.props.onClick as () => void)(); await settle()
   return root
 }
@@ -88,6 +89,7 @@ beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-01T13:00:00Z'))
   vi.stubGlobal('Document', class SyntheticDocument {})
   vi.stubGlobal('ShadowRoot', class SyntheticShadowRoot {})
+  vi.mocked(getFunds).mockReset()
   vi.mocked(loadScreener).mockReset().mockResolvedValue(dataset())
   vi.mocked(parseQuery).mockReset().mockResolvedValue({ r1y_min: 0, sort: 'r1y' })
   vi.mocked(loadManagerDataset).mockReset().mockResolvedValue(managerDataset())
@@ -100,6 +102,59 @@ function managerDataset(): ManagerDataset {
     source: 'eastmoney_fund_managers', collectedOn: '2026-09-24', fetchedAt: null, valueDate: null, ageDays: 7, stale: false,
   }
 }
+
+describe('基金搜索和翻页', () => {
+  const result = (name: string, total = 1): FundsResp => ({
+    items: [{ code: '000001', name, type: '混合型' }], total, page: 1, page_size: 20,
+  })
+  async function press(root: Node, label: string) {
+    const button = find(root, item => item.tag === 'button' && text(item).trim() === label)!
+    ;(button.props.onClick as () => void)()
+    await settle()
+    return button
+  }
+  it('切换类型时取消上次请求并拒绝其迟到结果', async () => {
+    let finish!: (value: FundsResp) => void
+    vi.mocked(getFunds).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(result('新结果'))
+    const root = await mount('全部 / 搜索')
+    const previous = vi.mocked(getFunds).mock.calls[0][1]
+    const button = await press(root, '混合型')
+    expect(button.props['aria-pressed']).toBe(true)
+    expect(previous?.aborted).toBe(true)
+    finish(result('旧结果', 3)); await settle()
+    expect(text(root)).toContain('新结果')
+    expect(text(root)).not.toContain('旧结果')
+    expect(text(root)).toContain('共 1 只')
+  })
+  it('输入另一个关键词时，后续页沿用原搜索，加载失败可重试原页', async () => {
+    vi.mocked(getFunds).mockResolvedValueOnce(result('第一页', 2))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...result('第二页', 2), items: [{ code: '000002', name: '第二页', type: '股票型' }] })
+    const root = await mount('全部 / 搜索')
+    const search = find(root, item => item.tag === 'test-search')!
+    ;(search.props['onUpdate:modelValue'] as (value: string) => void)('新关键词')
+    const list = find(root, item => item.tag === 'test-list')!
+    ;(list.props.onLoad as () => void)(); await settle()
+    expect(text(root)).toContain('基金列表加载失败')
+    expect(list.props.finished).toBe(false)
+    await press(root, '重试')
+    expect(vi.mocked(getFunds).mock.calls.slice(1).map(([p]) => [p.q, p.page])).toEqual([['', 2], ['', 2]])
+    expect(text(root)).toContain('第一页')
+    expect(text(root)).toContain('第二页')
+    expect(list.props.finished).toBe(true)
+  })
+  it('切换模式后重新提交新的筛选条件', async () => {
+    vi.mocked(getFunds).mockResolvedValueOnce(result('原始结果')).mockResolvedValueOnce(result('筛选后结果'))
+    const root = await mount('全部 / 搜索')
+    await press(root, '排行筛选')
+    await press(root, '混合型')
+    await press(root, '全部 / 搜索')
+    expect(vi.mocked(getFunds).mock.calls[1][0]).toMatchObject({ type: '混合型', page: 1 })
+    expect(text(root)).not.toContain('原始结果')
+    expect(text(root)).toContain('筛选后结果')
+  })
+})
 
 describe('real Screen manager SFC collection provenance', () => {
   it('shows collection age and unknown metric date, then ages at Beijing midnight without a new request', async () => {
@@ -126,7 +181,7 @@ describe('real Screen manager SFC collection provenance', () => {
     const signal = vi.mocked(loadManagerDataset).mock.calls[0][0]?.signal
     if (action === 'unmount') mounted.pop()!()
     else {
-      const mode = find(root, item => item.tag === 'span' && text(item) === '排行筛选')!
+      const mode = find(root, item => item.tag === 'button' && text(item) === '排行筛选')!
       ;(mode.props.onClick as () => void)(); await settle()
     }
     expect(signal?.aborted).toBe(true)
@@ -263,7 +318,7 @@ describe('real Screen SFC proposal lifecycle', () => {
     const signal = vi.mocked(parseQuery).mock.calls[0][1]?.signal
     if (action === 'cancel') await click(root, '取消')
     else if (action === 'mode') {
-      const rankMode = find(root, item => item.tag === 'span' && text(item) === '排行筛选')!
+      const rankMode = find(root, item => item.tag === 'button' && text(item) === '排行筛选')!
       ;(rankMode.props.onClick as () => void)(); await settle()
     } else mounted.pop()!()
     expect(signal?.aborted).toBe(true)
