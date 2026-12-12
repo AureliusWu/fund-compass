@@ -183,13 +183,13 @@ export interface WatchItem { code: string; name: string | null; type: string | n
 
 export const getHealth = () => req<Health>('/health')
 
-export function getFunds(p: { q?: string; type?: string; page?: number; page_size?: number }) {
+export function getFunds(p: { q?: string; type?: string; page?: number; page_size?: number }, signal?: AbortSignal) {
   const u = new URLSearchParams()
   if (p.q) u.set('q', p.q)
   if (p.type) u.set('type', p.type)
   u.set('page', String(p.page ?? 1))
   u.set('page_size', String(p.page_size ?? 20))
-  return req<FundsResp>('/funds?' + u.toString())
+  return req<FundsResp>('/funds?' + u.toString(), { signal })
 }
 
 export const getFundDetail = (code: string) => req<FundDetail>(`/fund/${code}`)
