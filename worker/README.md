@@ -2,18 +2,18 @@
 
 工作日北京时间 14:30 读取 Gist 云同步自选，获取盘中估值与司南决策摘要，通过 Server酱推送。GitHub 的 secret Gist 只是“不公开列出”，并不具备真正的私有访问控制；不要把 Gist ID 提交到公开仓库。
 
-> 当前 Wrangler 工具链存在未关闭的内嵌依赖安全风险，详见下方安全门禁。在已修可信制品通过审查前，暂停执行本页 `secret put` 等带认证的 Wrangler 网络操作示例。发布入口的阻断不等于封锁所有直接 CLI 命令，更不是漏洞已经修复。
+> 先使用锁文件安装经审查的 Wrangler 工具链，再在获准的运维窗口管理 Cloudflare Secret 或发布。
 
 ## 变量
 
 `wrangler.toml` 只包含非敏感的 `FUND_API_BASE`。`GIST_ID` 会定位自选、持仓和运行状态，因此也按 Secret 管理。以下必须使用 Cloudflare Secret：
 
 ```bash
-npx wrangler secret put GIST_ID
-npx wrangler secret put GIST_TOKEN
-npx wrangler secret put WECHAT_SENDKEY
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler secret put WORKER_TOKEN
+npx --no-install wrangler secret put GIST_ID
+npx --no-install wrangler secret put GIST_TOKEN
+npx --no-install wrangler secret put WECHAT_SENDKEY
+npx --no-install wrangler secret put ADMIN_TOKEN
+npx --no-install wrangler secret put WORKER_TOKEN
 ```
 
 `ADMIN_TOKEN` 使用密码管理器生成的至少 32 位随机字符串，只用于保护 `POST /test`。`WORKER_TOKEN` 必须与后端环境中的同名 Secret 完全一致，用于调用 V8 决策、结果结算和通知审计接口。
@@ -30,11 +30,11 @@ Server酱请求超时、网络中断、响应无法完整解析或响应缺少�
 
 ## 部署
 
-### 当前安全门禁：BLOCKED（2026-10-22）
+### Wrangler 工具链安全门禁
 
-Vitest 已更新至 4.1.12；Miniflare 的外部 Undici 通过限定父版本的 npm override 更新为 7.30.1，并有真实本机 workerd 请求/响应兼容测试。同一 Miniflare 父版本的外部 `ws` 锁定为 `8.23.0`，对应 [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)。外部依赖的 override 不影响 Wrangler 自己打包的 Undici 7.29.1：其 Cloudflare API/更新检查仍使用内嵌副本，存在已公开的[内容编码 DoS](https://github.com/nodejs/undici/security/advisories/GHSA-xjj6-f33q-929c)和[TLS 选项丢失](https://github.com/nodejs/undici/security/advisories/GHSA-2m5v-pch6-74hx)风险。官方 npm audit 返回 0 不代表这份内嵌代码已修复。
+Wrangler 固定为 [4.172.1](https://github.com/cloudflare/workers-sdk/releases/tag/wrangler@4.172.1)，使用稳定版 Miniflare 5.20261207.1。核查官方 npm 制品确认，Wrangler 的 HTTP 客户端使用外部 Undici 7.30.2，CLI 内嵌和 Miniflare 外部的 ws 均为 8.23.1。此前 4.149.0 内嵌的 Undici 7.29.1 受 [GHSA-xjj6-f33q-929c](https://github.com/nodejs/undici/security/advisories/GHSA-xjj6-f33q-929c) 和 [GHSA-2m5v-pch6-74hx](https://github.com/nodejs/undici/security/advisories/GHSA-2m5v-pch6-74hx) 影响。已核查的 ws 版本包含 [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) 的修复。
 
-`npm run deploy` 因此在启动 Git/Wrangler 前明确拒绝，无环境变量或参数绕过。关闭门禁需要经审查的已修复上游制品、锁文件及实际兼容验证，再正常修改源码；不能通过文本替换 bundle、盲升 Wrangler 或跳过入口解除。功能测试、类型检查和 `npx --no-install wrangler deploy --dry-run` 仍可运行，但不授予发布资格。当前线上 Worker 未被修改；上述是本地/CI/部署工具链风险，不是已部署 Worker 使用 npm Undici 的证据。
+正式部署入口在启动 Wrangler 前核对 Wrangler、Miniflare、workers-utils、Undici 和 ws 的已审查锁文件完整性和本地安装文件。如果有不符或出现额外锁定副本，命令直接拒绝部署。升级这些包时需重新审查官方制品、更新核对值，并验证本机 workerd 和无凭据 dry-run。本文所述验证范围是本地部署工具链，云端发布须单独验收。
 
 ```bash
 npm ci --include=dev
