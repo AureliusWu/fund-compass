@@ -8,28 +8,23 @@ const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.
 const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
 
 describe('Miniflare external network toolchain', () => {
-  it('resolves the reviewed security patches through parent-scoped overrides', () => {
-    // This does not patch Wrangler's separately bundled Undici. That upstream
-    // security gate remains open even when npm audit reports no advisories.
-    expect(manifest.overrides).toEqual({
-      'miniflare@5.20261006.1-alpha': { undici: '7.30.1', ws: '8.23.0' },
-    })
-    expect(require('wrangler/package.json').version).toBe('4.149.0')
-    expect(require('miniflare/package.json').version).toBe('5.20261006.1-alpha')
-    expect(miniflareRequire('undici/package.json').version).toBe('7.30.1')
-    const lockedUndici = Object.entries(lock.packages)
-      .filter(([name]) => /(?:^|\/)node_modules\/undici$/.test(name))
-      .map(([, entry]) => entry.version)
-    expect(lockedUndici).toEqual(['7.30.1'])
-    expect(miniflareRequire('ws/package.json').version).toBe('8.23.0')
-    const lockedWs = Object.entries(lock.packages)
-      .filter(([name]) => /(?:^|\/)node_modules\/ws$/.test(name))
-      .map(([, { version, resolved, integrity }]) => ({ version, resolved, integrity }))
-    expect(lockedWs).toEqual([{
-      version: '8.23.0',
-      resolved: 'https://registry.npmjs.org/ws/-/ws-8.23.0.tgz',
-      integrity: 'sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==',
-    }])
+  it('resolves only the reviewed versions of external network dependencies', () => {
+    expect(manifest.devDependencies.wrangler).toBe('4.172.1')
+    expect(manifest.overrides).toBeUndefined()
+    expect(require('wrangler/package.json').version).toBe('4.172.1')
+    expect(require('miniflare/package.json').version).toBe('5.20261207.1')
+
+    const wranglerRequire = createRequire(require.resolve('wrangler/package.json'))
+    expect(wranglerRequire('undici/package.json').version).toBe('7.30.2')
+    expect(miniflareRequire('undici/package.json').version).toBe('7.30.2')
+    expect(miniflareRequire('ws/package.json').version).toBe('8.23.1')
+
+    for (const [name, version] of [['undici', '7.30.2'], ['ws', '8.23.1']]) {
+      const lockedCopies = Object.entries(lock.packages)
+        .filter(([key]) => key === `node_modules/${name}` || key.endsWith(`/node_modules/${name}`))
+        .map(([, entry]) => entry.version)
+      expect(lockedCopies).toEqual([version])
+    }
   })
 
   it('supports real local workerd request, response, stream and cancellation paths', async () => {
