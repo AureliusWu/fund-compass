@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted } from 'vue'
+import { reactive, ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { showToast } from 'vant'
 import { useWatchlistStore } from '@/stores/watchlist'
 import { useFundsStore } from '@/stores/funds'
@@ -13,6 +13,9 @@ const funds = useFundsStore()
 const selected = ref<string[]>([])
 const data = reactive<Record<string, { d: FundDetail; s: ScoreResp }>>({})
 
+// One request per code; a quick deselect/reselect can reuse the in-flight pair.
+const pending = new Set<string>()
+onBeforeUnmount(() => pending.clear())
 onMounted(() => watch.load().catch(() => {}))
 
 async function toggle(code: string) {
@@ -22,11 +25,17 @@ async function toggle(code: string) {
   }
   if (selected.value.length >= 3) { showToast('最多对比 3 只'); return }
   selected.value.push(code)
-  if (!data[code]) {
-    try {
-      const [d, s] = await Promise.all([funds.detail(code), funds.score(code)])
-      data[code] = { d, s }
-    } catch { showToast('加载失败') }
+  if (data[code] || pending.has(code)) return
+  pending.add(code)
+  try {
+    const [d, s] = await Promise.all([funds.detail(code), funds.score(code)])
+    if (pending.has(code) && selected.value.includes(code)) data[code] = { d, s }
+  } catch {
+    if (!pending.has(code) || !selected.value.includes(code)) return
+    selected.value = selected.value.filter(c => c !== code)
+    showToast('加载失败')
+  } finally {
+    pending.delete(code)
   }
 }
 
