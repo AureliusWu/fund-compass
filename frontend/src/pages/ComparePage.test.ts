@@ -48,13 +48,28 @@ describe('对比页的选择和待处理请求', () => {
     await click('A'); await click('B')
     score.mockRejectedValueOnce(new Error('offline'))
     await click('C'); await nextTick()
-    expect(toast).toHaveBeenLastCalledWith('加载失败')
+    expect(toast).toHaveBeenLastCalledWith('加载失败，可重新点选')
     expect(pick('C').props.class).not.toContain('on')
     await click('C'); await nextTick()
     expect(headers()).toEqual(['基金A', '基金B', '基金C'])
     await click('D')
     expect(toast).toHaveBeenLastCalledWith('最多对比 3 只')
     expect(detail).not.toHaveBeenCalledWith('D')
+  })
+
+  it('加载提示随选择变化，结果返回后消失', async () => {
+    let finish!: (value: object) => void
+    detail.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const status = () => all(root).find(n => n.props.role === 'status')?.text
+    const pending = click('A')
+    await nextTick()
+    expect(status()).toBe('正在加载所选基金…')
+    await click('A'); await nextTick()
+    expect(status()).toBeUndefined()
+    await click('A'); await click('B'); await nextTick()
+    expect(status()).toBe('正在加载所选基金…')
+    finish(result('A')); await pending; await nextTick()
+    expect(status()).toBeUndefined()
   })
 
   it('取消后立即重选复用请求，按选择顺序显示而非响应顺序', async () => {
