@@ -33,7 +33,7 @@ async function toggle(code: string) {
   } catch {
     if (!pending.has(code) || !selected.value.includes(code)) return
     selected.value = selected.value.filter(c => c !== code)
-    showToast('加载失败')
+    showToast('加载失败，可重新点选')
   } finally {
     pending.delete(code)
   }
@@ -99,6 +99,7 @@ const navOption = computed(() => {
       </div>
       <van-empty v-else description="自选为空，先去添加基金" />
 
+      <div v-if="cols.length < selected.length" role="status" class="nav-note">正在加载所选基金…</div>
       <template v-if="headers.length">
         <div class="sec">净值走势（首日归一）</div>
         <div class="card">
