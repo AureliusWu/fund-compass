@@ -106,9 +106,11 @@ v8.0.0 发布前冻结以下回滚证据：上一正式标签与提交、最新�
 
 凭证只进入确有调用需要的 Secret 存储：`ADMIN_TOKEN` 仅放 Render；`WORKER_TOKEN` 放 Render、Cloudflare Worker，并供 GitHub 的手动估值任务使用；`PRIVATE_READ_TOKEN` 放 Render 和需要读取私人校准证据的 GitHub Actions。三者不得使用前端 `VITE_` 变量、localStorage 或写入仓库。匿名 owner 数据 GET 统一返回 HTTP 403；需要完整持仓、组合、策略结果、运行活动或服务端 watchlist 的 private GET 必须携带 `PRIVATE_READ_TOKEN`。公开 health 不再返回最近决策/结算时间或候选策略治理聚合；服务所有者可从 `/api/private/operations` 和 `/api/private/strategy/registry` 读取完整数据。
 
-每周策略校准作业还必须在 GitHub Actions Secrets 配置同名 `PRIVATE_READ_TOKEN`。作业只读 `/api/private/strategy/outcomes`；Token 缺失、鉴权失败、响应脱敏或契约异常时会失败关闭，不会把未知实盘样本当成 0 并提交错误治理状态。
+每周策略校准作业需要 GitHub Actions Secrets 中的 `FUND_API_BASE` 和 `PRIVATE_READ_TOKEN`。先用独立步骤在同一来源匿名 GET `/api/health`，等待服务启动。该步骤不接收私有令牌，只接受 HTTP 200、`service=fund-compass` 和 `status=ok`。最多 3 次请求，每次最长 120 秒，共用 210 秒预算，步骤上限 4 分钟。重定向、拒绝访问、限流或响应不符合约定时停止。
 
-当前校准作业的两个输出都会进入公开 Git/Pages，因此仅在已验证实盘样本为空且没有旧的私人治理证据时允许生成公开产物。一旦存在私人样本、汇总或历史退化周期，作业在抓取公开校准数据及写文件前明确失败，保留已有 JSON 和 active 策略；不得通过清空数据、删历史或移除门禁恢复任务。私人治理必须先迁入经过认证的持久存储，再恢复该分支的自动校准。这是本轮有意保留的失败关闭限制，不是已完成的定期任务恢复。
+就绪后才开始原有的私有只读请求 `/api/private/strategy/outcomes`，仍为每次 45 秒、最多 3 次、总计 150 秒。Token 缺失、鉴权失败、响应脱敏或契约异常时失败关闭，不把未知实盘样本当成 0。可单独运行 `python tools/calibrate_strategy.py --wait-for-api` 核对公开接口，此命令不生成校准回执。
+
+定时作业只评估候选，运行 `--evaluate-only` 并独立校验临时回执。不会写入 Git、Pages、策略注册表或公开报告。一旦存在私人样本、汇总或历史退化周期，作业在抓取公开校准数据及写文件前明确失败，保留已有 JSON 和 active 策略。需要审核的新候选仍由 `BLOCKED_PRIVATE_SINK_REQUIRED` 拦截。不得通过清空数据、删除历史或移除门禁恢复任务。
 
 ```bash
 # 后端（建议 Python 3.12）

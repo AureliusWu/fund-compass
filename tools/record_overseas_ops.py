@@ -102,8 +102,8 @@ def _remote_head():
     return match[1].decode("ascii")
 
 
-def _read_ops_history(identity):
-    return artifact_store.restore(ROOT, identity, observed_at=_clock(_now()))
+def _read_ops_history(identity, *, check_only=False):
+    return artifact_store.restore(ROOT, identity, observed_at=_clock(_now()), check_only=check_only)
 
 
 def _identity():
@@ -325,7 +325,7 @@ def run():
     check_only = os.environ.get("OVERSEAS_JOURNAL_CHECK_ONLY", "false")
     if check_only not in ("true", "false") or (check_only == "true" and identity["mode"] != "manual"):
         raise OpsError()
-    context_store, history = _read_ops_history(identity)
+    context_store, history = _read_ops_history(identity, check_only=check_only == "true")
     # Preserve only the available original state before any producer/provider
     # work. This checkpoint does not claim a terminal event for this run.
     restored = _publish_ops(identity["source_sha"], context_store, history, checkpoint="restored")

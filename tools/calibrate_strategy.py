@@ -61,6 +61,9 @@ OUTCOME_MAX_RESPONSE_BYTES = _bounded_env_int(
     "CALIBRATION_OUTCOME_MAX_RESPONSE_BYTES", 8 * 1024 * 1024, 1024, 16 * 1024 * 1024,
 )
 OUTCOME_READ_CHUNK_BYTES = 64 * 1024
+HEALTH_MAX_BYTES = 64 * 1024
+HEALTH_BUDGET_SECONDS = 210
+HEALTH_TIMEOUT_SECONDS = 120
 ALLOW_INSECURE_LOOPBACK = (
     os.environ.get("CALIBRATION_ALLOW_INSECURE_LOOPBACK", "").strip() == "1"
 )
@@ -232,16 +235,21 @@ def _bounded_read_transport(response):  # noqa: ANN001
     return read1, settimeout
 
 
-def _read_outcome_payload(response, deadline: float) -> dict:  # noqa: ANN001
+def _read_json_payload(response, deadline: float, limit: int) -> dict:  # noqa: ANN001
     content_length = response.headers.get("Content-Length") if response.headers else None
-    if isinstance(content_length, str) and content_length.isdigit():
-        if len(content_length) > 10 or int(content_length) > OUTCOME_MAX_RESPONSE_BYTES:
+    expected = None
+    if content_length is not None:
+        if (not isinstance(content_length, str) or not content_length.isascii()
+                or not content_length.isdigit() or response.headers.get("Transfer-Encoding")):
+            raise _OutcomePermanentError("invalid_body")
+        if len(content_length) > 10 or int(content_length) > limit:
             raise _OutcomePermanentError("response_too_large")
+        expected = int(content_length)
 
     chunks: list[bytes] = []
     received = 0
     read1, settimeout = _bounded_read_transport(response)
-    while received <= OUTCOME_MAX_RESPONSE_BYTES:
+    while received <= limit:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise _OutcomeTransientError("deadline_exceeded")
@@ -249,7 +257,7 @@ def _read_outcome_payload(response, deadline: float) -> dict:  # noqa: ANN001
             settimeout(max(0.001, remaining))
             chunk = read1(min(
                 OUTCOME_READ_CHUNK_BYTES,
-                OUTCOME_MAX_RESPONSE_BYTES + 1 - received,
+                limit + 1 - received,
             ))
         except (TimeoutError, socket.timeout, urllib.error.URLError,
                 http.client.IncompleteRead, ConnectionError, OSError):
@@ -262,8 +270,15 @@ def _read_outcome_payload(response, deadline: float) -> dict:  # noqa: ANN001
             raise _OutcomePermanentError("invalid_body")
         chunks.append(chunk)
         received += len(chunk)
-    if received > OUTCOME_MAX_RESPONSE_BYTES:
+        # HTTPResponse.read1 closes the underlying stream at Content-Length.
+        # A second settimeout on that socket would turn a valid body into a
+        # spurious network failure on connection-close responses.
+        if isinstance(response, http.client.HTTPResponse) and response.isclosed():
+            break
+    if received > limit:
         raise _OutcomePermanentError("response_too_large")
+    if expected is not None and received != expected:
+        raise _OutcomeTransientError("incomplete_body")
     try:
         payload = json.loads(b"".join(chunks).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -271,6 +286,50 @@ def _read_outcome_payload(response, deadline: float) -> dict:  # noqa: ANN001
     if time.monotonic() >= deadline:
         raise _OutcomeTransientError("deadline_exceeded")
     return payload
+
+
+def wait_for_api() -> None:
+    """Wake the same origin without spending any of the private GET budget."""
+    endpoint = urllib.parse.urljoin(_outcome_endpoint(), "/api/health")
+    started = time.monotonic()
+    deadline = started + HEALTH_BUDGET_SECONDS
+    for attempt in range(1, 4):
+        now = time.monotonic()
+        if now >= deadline:
+            break
+        attempt_deadline = min(deadline, now + HEALTH_TIMEOUT_SECONDS)
+        request = urllib.request.Request(
+            endpoint, headers={"Accept": "application/json", "User-Agent": "sinan-calibration"},
+            method="GET",
+        )
+        try:
+            with OUTCOME_OPENER.open(request, timeout=attempt_deadline - now) as response:
+                if response.status != 200:
+                    raise _OutcomePermanentError("unexpected_status")
+                health = _read_json_payload(response, attempt_deadline, HEALTH_MAX_BYTES)
+            if time.monotonic() >= attempt_deadline:
+                raise _OutcomeTransientError("deadline_exceeded")
+            if (type(health) is not dict or health.get("service") != "fund-compass"
+                    or health.get("status") != "ok"):
+                raise _OutcomePermanentError("invalid_health")
+        except urllib.error.HTTPError as ex:
+            with ex:
+                if ex.code not in (408, 500, 502, 503, 504):
+                    raise RuntimeError("API readiness request rejected") from None
+                retry_after = _retry_after_seconds(ex.headers)
+        except (_OutcomeTransientError, urllib.error.URLError, http.client.HTTPException, OSError):
+            retry_after = None
+        except Exception:
+            # Never relay an endpoint, provider response, or exception text to Actions.
+            raise RuntimeError("API readiness response invalid") from None
+        else:
+            print(f"API ready after {attempt} attempt(s) in {time.monotonic() - started:.1f}s")
+            return
+        delay = max(5 * attempt, retry_after or 0)
+        if attempt == 3 or time.monotonic() + delay >= deadline:
+            break
+        time.sleep(delay)
+    raise RuntimeError("API readiness unavailable within retry budget")
 
 
 def _outcome_error_message(code: str) -> str:
@@ -330,7 +389,7 @@ def fetch_outcomes() -> dict:
                 req,
                 timeout=max(0.001, attempt_deadline - time.monotonic()),
             ) as response:
-                payload = _read_outcome_payload(response, attempt_deadline)
+                payload = _read_json_payload(response, attempt_deadline, OUTCOME_MAX_RESPONSE_BYTES)
             # Context cleanup belongs to this attempt, not an unbudgeted success path.
             if time.monotonic() >= attempt_deadline:
                 raise _OutcomeTransientError("deadline_exceeded")
@@ -683,7 +742,14 @@ def main(*, evaluate_only: bool = False, status_output: Path | None = None) -> d
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--evaluate-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--evaluate-only", action="store_true")
+    mode.add_argument("--wait-for-api", action="store_true")
     parser.add_argument("--status-output", type=Path)
     args = parser.parse_args()
-    main(evaluate_only=args.evaluate_only, status_output=args.status_output)
+    if args.wait_for_api:
+        if args.status_output is not None:
+            parser.error("readiness does not create a calibration receipt")
+        wait_for_api()
+    else:
+        main(evaluate_only=args.evaluate_only, status_output=args.status_output)

@@ -1,3 +1,4 @@
+import http.client
 import importlib.util
 import json
 import socket
@@ -29,6 +30,8 @@ def row(weights, baseline, candidate, accepted=True, fund_type="混合型"):
 
 
 class FakeResponse:
+    status = 200
+
     def __init__(self, payload=None, *, body=None, headers=None, on_read=None):
         self.body = (
             json.dumps(payload).encode("utf-8")
@@ -106,6 +109,124 @@ def test_active_degradation_ignores_immature_samples():
     ]}
     degraded, _ = module.active_is_degraded(outcomes, "v2")
     assert degraded is False
+
+
+READY = {"service": "fund-compass", "status": "ok"}
+
+
+@pytest.mark.parametrize("extra_bytes", [0, 1])
+def test_real_http_read1_does_not_reuse_a_closed_socket_or_accept_truncation(extra_bytes):
+    body = json.dumps(READY).encode()
+    client, server = socket.socketpair()
+    with client, server:
+        server.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                       + str(len(body) + extra_bytes).encode() + b"\r\n\r\n" + body)
+        server.shutdown(socket.SHUT_WR)
+        with http.client.HTTPResponse(client) as response:
+            response.begin()
+            client.close()  # urllib releases its socket handle to HTTPResponse.
+            deadline = module.time.monotonic() + 2
+            if extra_bytes:
+                with pytest.raises(module._OutcomeTransientError, match="incomplete_body"):
+                    module._read_json_payload(response, deadline, 1024)
+            else:
+                assert module._read_json_payload(response, deadline, 1024) == READY
+            assert response.isclosed()
+
+
+def test_cold_start_is_anonymous_and_does_not_spend_private_budget(monkeypatch, capsys):
+    clock = [0.0]
+    calls = []
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://api.test")
+    monkeypatch.setattr(module, "PRIVATE_READ_TOKEN", "private-test-token")
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+
+    def open_url(req, timeout):
+        calls.append((req.get_method(), req.full_url, req.get_header("Authorization"), timeout))
+        if len(calls) == 1:
+            clock[0] += 65
+            return FakeResponse({**READY, "deployment": "must-not-leak"})
+        return FakeResponse({"total": 0, "summary": [], "items": []})
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", open_url)
+    module.wait_for_api()
+    assert module.fetch_outcomes()["total"] == 0
+    assert calls == [
+        ("GET", "https://api.test/api/health", None, 120),
+        ("GET", "https://api.test/api/private/strategy/outcomes", "Bearer private-test-token", 45),
+    ]
+    assert capsys.readouterr().out == "API ready after 1 attempt(s) in 65.0s\n"
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308, 400, 401, 403, 404, 429])
+def test_readiness_rejects_redirects_and_denials_without_retry(monkeypatch, status):
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://api.test")
+    calls = []
+
+    def reject(req, timeout):
+        calls.append(req.get_header("Authorization"))
+        raise urllib.error.HTTPError(req.full_url, status, "private", {}, None)
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", reject)
+    with pytest.raises(RuntimeError, match="^API readiness request rejected$"):
+        module.wait_for_api()
+    assert calls == [None]
+
+
+@pytest.mark.parametrize("body", [
+    b'{"service":"other","status":"ok"}', b'{"service":"fund-compass","status":"starting"}',
+    b'null', b'{"private":"must-not-leak"}', b'<html>not ready</html>',
+    b' ' * (64 * 1024) + json.dumps(READY).encode(),
+])
+def test_readiness_requires_small_matching_service_response(monkeypatch, body):
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://api.test")
+    calls = []
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open",
+                        lambda req, timeout: calls.append(req.full_url) or FakeResponse(body=body))
+    with pytest.raises(RuntimeError, match="^API readiness response invalid$"):
+        module.wait_for_api()
+    assert calls == ["https://api.test/api/health"]
+
+
+def test_readiness_handles_transient_startup_without_token(monkeypatch):
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://api.test")
+    monkeypatch.setattr(module, "PRIVATE_READ_TOKEN", "")
+    calls, delays = [], []
+    monkeypatch.setattr(module.time, "sleep", delays.append)
+
+    def opening(req, timeout):
+        calls.append(req.get_header("Authorization"))
+        if len(calls) == 1:
+            raise socket.timeout("private")
+        if len(calls) == 2:
+            raise urllib.error.HTTPError(req.full_url, 503, "private", {"Retry-After": "15"}, None)
+        return FakeResponse(READY)
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", opening)
+    module.wait_for_api()
+    assert calls == [None, None, None]
+    assert delays == [5, 15]
+    with pytest.raises(RuntimeError, match="PRIVATE_READ_TOKEN"):
+        module.fetch_outcomes()
+
+
+def test_readiness_late_response_cannot_extend_total_budget(monkeypatch):
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://api.test")
+    clock = [0.0]
+    timeouts = []
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module.time, "sleep", lambda delay: clock.__setitem__(0, clock[0] + delay))
+
+    def slow(req, timeout):
+        timeouts.append(timeout)
+        clock[0] += timeout
+        return FakeResponse(READY)
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", slow)
+    with pytest.raises(RuntimeError, match="readiness unavailable"):
+        module.wait_for_api()
+    assert timeouts == [120, 85]
+    assert clock[0] == 210
 
 
 def test_outcome_governance_uses_private_contract_and_rejects_redaction(monkeypatch):

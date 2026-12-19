@@ -33,6 +33,11 @@ jobs:
         run: |
           test -n "$FUND_API_BASE" || { echo "FUND_API_BASE is required"; exit 1; }
           test -n "$PRIVATE_READ_TOKEN" || { echo "PRIVATE_READ_TOKEN secret is required"; exit 1; }
+      - name: Wait for public API readiness before private reads
+        timeout-minutes: 4
+        env:
+          FUND_API_BASE: ${{ secrets.FUND_API_BASE }}
+        run: python tools/calibrate_strategy.py --wait-for-api
       - name: Calibrate strategy candidate
         id: calibration
         env:

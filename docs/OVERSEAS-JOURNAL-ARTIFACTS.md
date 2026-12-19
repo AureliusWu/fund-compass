@@ -32,3 +32,13 @@
 GitHub Artifact 不是永久灾备，过期或删除的 Artifact 可能完全不出现在 API 中。缺失前序或编号缺口必须停，不循环下载/上传、不改账号/源、不自动重置。保留原 run/Artifact/错误，按固定 archive/bundle 与可用累计 Artifact 另做显式、审查后的新 cutover；不能伪造事件。协议四文件改变同样需要审查存储迁移，不能随手改 manifest OID 洗掉不兼容历史。
 
 此实现不修改套餐、不启用额外云资源或付费超额；Artifact 仍受仓库自身额度和 90 天保留设置约束，不承诺永久免费持久化。实际自然任务、API/源恢复及发布门禁独立验收。
+
+## 2026-12-19 日志恢复
+
+最后可核验的累计日志来自[第 104 次运行](https://github.com/AureliusWu/fund-compass/actions/runs/45666046597)的工件 `15046808642`。下载 ZIP 的 SHA-256 为 `354d5daba594c0b1762111ef6043a698b1dd1df8ce7c7dcc7676f2579973fb9b`。其中 9,900 字节、21 条事件的原文保存在 [12 月归档](archive/overseas-run-journal-20261219.json)。其父摘要和前 20 条事件与[第 103 次运行](https://github.com/AureliusWu/fund-compass/actions/runs/45456862000)一致，包含 10 月归档的完整前缀。
+
+[第 105 次运行](https://github.com/AureliusWu/fund-compass/actions/runs/45866097415)报 `history_invalid`，当时的日志无法区分具体校验项。第 105 至 120 次均失败且没有累计日志工件，保留原生失败，不为这些日期补造事件。仅当运行详情已验证、列表完整但还未列出本次运行时，允许在原 30 秒预算内各等 1 秒和 2 秒再查列表。前序缺失、校验失败和下载失败均不回退。
+
+[恢复清单](archive/overseas-journal-cutover-20261219.json)的边界为[第 120 次运行](https://github.com/AureliusWu/fund-compass/actions/runs/50302909541)结束后一秒，`2026-12-18T13:15:32Z`。合入前核对最新运行编号、队列和 main。若有新的运行，先复核边界。
+
+依次从 main 新建第 121、122 次手动运行，均显式选择 `journal_check_only=true`。第一次使用冻结原文，第二次必须读回第一次成功上传的工件。逐次核验下载摘要、`check_only`、事件数及原文字节。下次业务运行还须验证第二次成功的检查工件。任何一步异常均停止，不重跑旧编号或跳过前序。检查不会补写金融文件，也不证明自然窗口已有预测。

@@ -124,6 +124,50 @@ def test_only_first_protocol_run_can_restore_exact_seed(tmp_path):
     assert not any("zip" == method for method, _ in api.calls)
 
 
+def test_recovery_cutover_requires_two_manual_unchanged_checkpoints(tmp_path):
+    document = {**manifest(), "profile": store.RECOVERY_MANIFEST_PROFILE}
+    root = cutover(tmp_path, value=document)
+    for number in (85, 86):
+        current = run(number=number)
+        prior = previous(number=85, conclusion="success") if number == 86 else None
+        blob = zipped(envelope(prior, checkpoint="check_only")) if prior else None
+        api = API(prior=prior, current=current, blob=blob)
+        with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+            store.restore(root, CURRENT, observed_at=NOW, api=api)
+        _, raw = store.restore(root, CURRENT, observed_at=NOW, api=api, check_only=True)
+        assert raw == SEED
+
+    prior = previous(number=86, conclusion="success")
+    api = API(prior=prior, current=run(number=87, event="schedule"), blob=zipped(envelope(prior, checkpoint="check_only")))
+    _, raw = store.restore(root, {**CURRENT, "mode": "scheduled"}, observed_at=NOW, api=api)
+    assert raw == SEED
+
+
+@pytest.mark.parametrize("number", [85, 86])
+@pytest.mark.parametrize("conclusion,checkpoint", [("failure", "check_only"), ("success", "restored")])
+def test_recovery_cutover_does_not_consume_failed_or_unverified_initial_checkpoint(tmp_path, number, conclusion, checkpoint):
+    root = cutover(tmp_path, value={**manifest(), "profile": store.RECOVERY_MANIFEST_PROFILE})
+    prior = previous(number=number, conclusion=conclusion)
+    api = API(prior=prior, current=run(number=number+1), blob=zipped(envelope(prior, checkpoint=checkpoint)))
+    with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+        store.restore(root, CURRENT, observed_at=NOW, api=api, check_only=True)
+
+
+def test_recovery_rejects_scheduled_checks_or_a_changed_seed(tmp_path):
+    root = cutover(tmp_path, value={**manifest(), "profile": store.RECOVERY_MANIFEST_PROFILE})
+    scheduled = {**CURRENT, "mode": "scheduled"}
+    api = API(current=run(event="schedule"))
+    with pytest.raises(store.ArtifactError, match="binding_invalid"):
+        store.restore(root, scheduled, observed_at=NOW, api=api, check_only=True)
+    with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+        store.restore(root, scheduled, observed_at=NOW, api=api)
+    prior = previous(conclusion="success")
+    # A valid but re-serialized envelope may not replace the reviewed bytes.
+    api = API(prior=prior, blob=zipped(envelope(prior, raw=b" " + SEED, checkpoint="check_only")))
+    with pytest.raises(store.ArtifactError, match="cutover_check_required"):
+        store.restore(root, CURRENT, observed_at=NOW, api=api, check_only=True)
+
+
 def test_deleted_all_prior_runs_cannot_rebootstrap_a_later_run_number(tmp_path):
     api = API(current=run(number=86))
     with pytest.raises(store.ArtifactError, match="history_missing"):
@@ -210,11 +254,29 @@ def test_duplicate_server_run_id_is_not_a_valid_complete_page(tmp_path):
         restore(tmp_path, api)
 
 
-def test_missing_current_run_or_incomplete_list_cannot_bootstrap_seed(tmp_path):
+def test_missing_current_run_or_incomplete_list_cannot_bootstrap_seed(tmp_path, monkeypatch):
     api = API()
     api.runs = []
+    sleeps = []
+    monkeypatch.setattr(store.time, "sleep", sleeps.append)
     with pytest.raises(store.ArtifactError):
         restore(tmp_path, api)
+    assert sleeps == [1, 2]
+    assert sum("/actions/workflows/" in path for _, path in api.calls) == 3
+
+
+def test_newly_indexed_current_run_still_requires_the_exact_predecessor(tmp_path, monkeypatch):
+    prior = previous()
+    api = API(prior=prior)
+    api.runs = [prior]
+    def indexed(delay):
+        assert delay == 1
+        api.runs.append(api.current)
+    monkeypatch.setattr(store.time, "sleep", indexed)
+    context, raw = restore(tmp_path, api)
+    assert context.predecessor == prior and raw == SEED
+    assert sum(method == "zip" for method, _ in api.calls) == 1
+    assert sum("/actions/workflows/" in path for _, path in api.calls) == 2
 
 
 @pytest.mark.parametrize("bad_total", [True, -1, 401, "1"])
@@ -433,6 +495,25 @@ def test_manifest_duplicate_keys_and_nonfinite_json_rejected(tmp_path):
         path.write_bytes(raw)
         with pytest.raises(store.ArtifactError):
             store.load_cutover(root, observed_at=NOW)
+
+
+def test_adopted_recovery_seed_binds_exact_protocol_and_preserves_previous_records():
+    now = "2026-12-19T10:00:00Z"
+    document, raw = store.load_cutover(ROOT, observed_at=now)
+    archived = (ROOT / "docs/archive/overseas-run-journal-20261031.json").read_bytes()
+    baseline = store.journal.decode(archived, observed_at=now)["events"]
+    events = store.journal.decode(raw, observed_at=now)["events"]
+    assert document["profile"] == store.RECOVERY_MANIFEST_PROFILE
+    assert document["legacy_last_run_number"] == 120
+    assert document["cutover_utc"] == "2026-12-18T13:15:32Z"
+    assert events[:len(baseline)] == baseline and events[-1]["run_id"] == 45666046597
+    assert len(events) == 21 and len(raw) == 9900
+    assert document["legacy_tip"] == "7f0961a4b2ee710ec64ffd2da9f092b6b998c552"
+    assert document["seed_sha256"] == "d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b"
+    for path, sha in document["protocol_blobs"].items():
+        body = (ROOT / path).read_bytes().replace(b"\r\n", b"\n")
+        header = f"blob {len(body)}\x00".encode("ascii")
+        assert hashlib.sha1(header + body).hexdigest() == sha
 
 
 def test_check_only_preserves_exact_journal_bytes_and_records_no_event(tmp_path, monkeypatch):
