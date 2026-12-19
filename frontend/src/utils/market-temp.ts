@@ -1,3 +1,5 @@
+import { requestJson } from '@/api/request'
+
 // 市场温度计（V4-1，P0 重写）。
 // 旧版多个数据源失效/字段用错（PE 接口 404、把上证点位当国债收益率、均线用昨收、量能字段错），
 // 综合分大半是垃圾。重写为「全部基于沪深300指数日K + 量比」的可靠正确计算，并如实标注：
@@ -21,33 +23,27 @@ const SECID = '1.000300' // 沪深300，作市场代表
 const POS_WINDOW = 2500 // 点位分位回看 ≈10 年
 
 async function fetchCloses(secid: string): Promise<number[]> {
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT)
   try {
-    const r = await fetch(
-      `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}` +
-      `&fields1=f1&fields2=f51,f53&klt=101&fqt=0&beg=0&end=20500101&lmt=${POS_WINDOW}&_=${Date.now()}`,
-      { signal: ctrl.signal },
+    const body = await requestJson<{ data?: { klines?: string[] } }>(
+      'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=' + secid +
+      '&fields1=f1&fields2=f51,f53&klt=101&fqt=0&beg=0&end=20500101&lmt=' + POS_WINDOW + '&_=' + Date.now(),
+      undefined, TIMEOUT,
     )
-    clearTimeout(t)
-    if (!r.ok) return []
-    const j = await r.json()
-    const klines: string[] = j?.data?.klines || []
-    return klines.map((k) => parseFloat(k.split(',')[1])).filter((v) => Number.isFinite(v) && v > 0)
-  } catch { clearTimeout(t); return [] }
+    return (body?.data?.klines ?? []).map(k => Number(k.split(',')[1])).filter(v => Number.isFinite(v) && v > 0)
+  } catch { return [] }
 }
 
 async function fetchVolRatio(secid: string): Promise<number | null> {
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT)
   try {
-    const r = await fetch(`https://push2.eastmoney.com/api/qt/stock/get?secid=${secid}&fields=f168&fltt=2&_=${Date.now()}`, { signal: ctrl.signal })
-    clearTimeout(t)
-    if (!r.ok) return null
-    const j = await r.json()
-    const v = parseFloat(j?.data?.f168)
-    return Number.isFinite(v) ? v : null
-  } catch { clearTimeout(t); return null }
+    const body = await requestJson<{ data?: { f168?: number | string } }>(
+      'https://push2.eastmoney.com/api/qt/stock/get?secid=' + secid + '&fields=f168&fltt=2&_=' + Date.now(),
+      undefined, TIMEOUT,
+    )
+    const raw = body?.data?.f168
+    if (raw == null || !String(raw).trim()) return null
+    const ratio = Number(raw)
+    return Number.isFinite(ratio) && ratio >= 0 ? ratio : null
+  } catch { return null }
 }
 
 function ma(vals: number[], n: number): number | null {
@@ -92,16 +88,9 @@ const heatColor = (s: number) => {
   return '#C44536'
 }
 
-export async function fetchMarketTemp(): Promise<MarketTemp> {
-  let previous: (MarketTemp & { _ts: number }) | null = null
-  try {
-    const raw = localStorage.getItem(LS)
-    if (raw) {
-      const c = JSON.parse(raw) as MarketTemp & { _ts: number }
-      previous = c
-      if (Date.now() - c._ts < TTL) return { ...c, status: 'fresh' }
-    }
-  } catch { /* ignore */ }
+export async function fetchMarketTemp(force = false): Promise<MarketTemp> {
+  const previous = cachedMarketTemp()
+  if (!force && previous?.status === 'fresh') return previous
 
   const [closes, volRatio] = await Promise.all([fetchCloses(SECID), fetchVolRatio(SECID)])
   const sources: TempSource[] = []
@@ -176,9 +165,12 @@ export function cachedMarketTemp(): MarketTemp | null {
     const raw = localStorage.getItem(LS)
     if (!raw) return null
     const obj = JSON.parse(raw)
-    if (obj && typeof obj.score === 'number') {
-      return { ...obj, status: Date.now() - obj._ts < TTL ? 'fresh' : 'stale' } as MarketTemp
-    }
-  } catch { /* ignore */ }
-  return null
+    const now = Date.now()
+    if (!obj || !Number.isFinite(obj.score) || obj.score < 0 || obj.score > 100
+      || !Number.isFinite(obj._ts) || obj._ts <= 0 || obj._ts > now || obj.status === 'unavailable'
+      || typeof obj.updated !== 'string' || !Number.isFinite(Date.parse(obj.updated)) || Date.parse(obj.updated) > now
+      || !Array.isArray(obj.sources) || !obj.sources.every((s: TempSource) => s && typeof s.label === 'string'
+        && Number.isFinite(s.value) && typeof s.detail === 'string' && typeof s.color === 'string')) return null
+    return { ...obj, status: now - obj._ts < TTL && now - Date.parse(obj.updated) < TTL ? 'fresh' : 'stale' }
+  } catch { return null }
 }

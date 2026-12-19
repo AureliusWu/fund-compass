@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 describe('PortfolioLab detail loading', () => {
   it('uses the shared Pinia detail cache instead of bypassing it', () => {
-    const source = readFileSync(new URL('./PortfolioLabPage.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    const source = ['./PortfolioLabPage.vue','./portfolio/usePortfolioDraft.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
     expect(source).toContain("import { useFundsStore } from '@/stores/funds'")
     expect(source).toContain('const detail = await funds.detail(row.code)')
@@ -11,7 +12,8 @@ describe('PortfolioLab detail loading', () => {
   })
 
   it('keeps missing target weights null and blocks incomplete or non-100 totals', () => {
-    const source = readFileSync(new URL('./PortfolioLabPage.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    const source = ['./PortfolioLabPage.vue','./portfolio/usePortfolioDraft.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
     expect(source).toContain('target: number | null')
     expect(source).toContain('target: row.targetWeight')

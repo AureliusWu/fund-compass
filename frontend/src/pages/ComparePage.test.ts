@@ -4,7 +4,7 @@ import ComparePage from './ComparePage.vue'
 
 const { detail, score, toast } = vi.hoisted(() => ({ detail: vi.fn(), score: vi.fn(), toast: vi.fn() }))
 vi.mock('@/stores/watchlist', () => ({
-  useWatchlistStore: () => ({ items: ['A', 'B', 'C', 'D'].map(code => ({ code })), load: async () => {} }),
+  useWatchlistStore: () => ({ authorityState:'legacy', items: ['A', 'B', 'C', 'D'].map(code => ({ code })), load: async () => {} }),
 }))
 vi.mock('@/stores/funds', () => ({ useFundsStore: () => ({ detail, score }) }))
 vi.mock('vant', () => ({ showToast: toast }))
@@ -26,7 +26,7 @@ let root: Node
 let app: ReturnType<typeof renderer.createApp> | undefined
 function unmount() { app?.unmount(); app = undefined }
 function pick(code: string) {
-  return all(root).find(item => item.tag === 'span' && item.text.trim() === code)!
+  return all(root).find(item => item.tag === 'button' && item.text.trim() === code)!
 }
 function click(code: string) { return (pick(code).props.onClick as () => Promise<void>)() }
 const headers = () => all(root).filter(n => n.tag === 'th' && n.text).map(n => n.text)

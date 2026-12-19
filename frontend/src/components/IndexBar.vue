@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { getIndices, cachedIndices, type IndexQuote } from '@/utils/indices'
 import { colorOf } from '@/utils/format'
 
 const items = ref<IndexQuote[]>(cachedIndices())
 let timer: ReturnType<typeof setInterval> | null = null
 
+const hasPrices = computed(() => items.value.some(item => item.price != null))
+let loading = false
 async function tick() {
-  if (document.hidden) return
-  try { items.value = await getIndices() } catch { /* 保留上次 */ }
+  if (document.hidden || loading) return
+  loading = true
+  try { items.value = await getIndices() }
+  catch { items.value = cachedIndices() }
+  finally { loading = false }
 }
 
 function onVisible() { if (!document.hidden) tick() }
@@ -34,7 +39,7 @@ const statusText = (it: IndexQuote) => {
 </script>
 
 <template>
-  <div class="ibar">
+  <div v-if="hasPrices" class="ibar surface" aria-label="指数行情">
     <div class="ibar-inner">
       <div class="item" v-for="it in items" :key="it.name">
         <span class="nm">{{ it.name }}</span>
@@ -49,15 +54,13 @@ const statusText = (it: IndexQuote) => {
 </template>
 
 <style scoped>
-.ibar { background: var(--card-bg); border-bottom: 1px solid var(--border); overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.ibar::-webkit-scrollbar { display: none; }
-.ibar-inner { display: flex; gap: 24px; padding: 9px 16px; width: max-content; margin: 0 auto; }
-.item { display: flex; flex-direction: column; align-items: flex-start; min-width: 70px; line-height: 1.35; }
-.nm { font-size: 11px; color: var(--text-muted); }
-.px { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ch { font-size: 11px; font-variant-numeric: tabular-nums; }
-.st { max-width: 118px; overflow: hidden; color: var(--text-hint); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 900px) {
-  .ibar-inner { width: min(100%, 920px); justify-content: center; }
-}
+.ibar { overflow-x:auto; scrollbar-width:thin }
+.ibar-inner { display:flex; min-width:max-content; padding:15px 0 }
+.item { flex:1; min-width:130px; display:grid; grid-template-columns:auto auto; gap:2px 10px; justify-content:center; align-items:baseline; padding:0 12px }
+.item + .item { border-left:1px solid var(--border) }
+.nm,.st { font-size:13px; color:var(--text-muted); grid-column:1/-1 }
+.px { font-size:19px; font-weight:600 }
+.ch { font-size:13px; font-weight:500 }
+.st { font-size:12px }
+@media(max-width:920px){.item{grid-template-columns:auto;min-width:116px;gap:0}.px{font-size:16px}}
 </style>

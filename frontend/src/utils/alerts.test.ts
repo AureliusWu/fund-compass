@@ -112,6 +112,16 @@ describe('holding alert deduplication', () => {
     expect(alert?.fingerprint).toContain('holdings_model_estimate')
   })
 
+  it('displays intact alerts without rewriting a partially unreadable inbox', () => {
+    installStorage()
+    const raw = JSON.stringify([null, { id:'bad', time:42 }, {
+      id:'ok', kind:'nav_spike', title:'净值', body:'异动', time:'2026-07-11T03:11:17.000Z',
+    }])
+    storage.set('sinan_alerts_v1', raw)
+    expect(loadAlerts().map(row => row.id)).toEqual(['ok'])
+    expect(storage.get('sinan_alerts_v1')).toBe(raw)
+  })
+
   it('collapses duplicate records already stored by older versions', () => {
     installStorage()
     const base = {

@@ -1,180 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useWatchlistStore } from '@/stores/watchlist'
-import { useFundsStore } from '@/stores/funds'
-import { estimateDataFreshness, fetchEstimates, latestNavMove, preferredDailyMove, type Estimate, type NavMove } from '@/utils/estimate'
 import { colorOf } from '@/utils/format'
-import Chart from '@/components/Chart.vue'
-import {
-  compileStoryData,
-  storyCoverageDateText,
-  type RawStoryScoreEvidence,
-  type RawStorySignalEvidence,
-  type StoryData,
-} from '@/utils/story'
+import { storyCoverageDateText, type StoryData } from '@/utils/story'
 import { FREE_TEXT_AI_UNAVAILABLE } from '@/utils/ai'
-import { aggregateFundHoldings } from '@/utils/holding-aggregation'
+import Chart from '@/components/Chart.vue'
+import EmptyPanel from '@/components/EmptyPanel.vue'
+import { useStory } from './story/useStory'
 
-const watch = useWatchlistStore()
-const funds = useFundsStore()
-
-const loading = ref(true)
-const story = ref<StoryData | null>(null)
-const inputError = ref('')
-const zeroHoldingCount = ref(0)
-const emptyDescription = ref('还没有正持仓数据。去自选页添加持仓。')
-const exporting = ref(false)
-const exportErr = ref('')
-const cardRef = ref<HTMLElement | null>(null)
-
-const meta = ref<Record<string, {
-  nav: number | null
-  navDate: string | null
-  navStale: boolean | null
-  type: string
-  navMove: NavMove | null
-  signalEvidence: RawStorySignalEvidence | null
-  scoreEvidence: RawStoryScoreEvidence | null
-}>>({})
-const est = ref<Record<string, Estimate | null>>({})
-
-onMounted(async () => {
-  loading.value = true
-  try {
-    await watch.load(true)
-    // Validate every account before selecting economic positions. Otherwise an
-    // explicit holding with unknown shares could disappear from the denominator.
-    const entries = watch.activeHoldings
-    const inputs = aggregateFundHoldings(entries)
-    if (!inputs.complete) {
-      story.value = null
-      inputError.value = '持仓输入不完整、无效或账户重复；组合总额保持未知（--），已暂停排行和长图导出。请在自选页修正原记录；缺失份额不会按 0 处理。'
-      return
-    }
-    const isHolding = (entry: typeof entries[number]) => entry.position_kind === 'holding'
-      || entry.position_kind == null && typeof entry.shares === 'number' && entry.shares > 0
-    zeroHoldingCount.value = entries.filter(entry => !entry.deleted && isHolding(entry) && entry.shares === 0).length
-    const held = entries.filter(entry => !entry.deleted && isHolding(entry)
-      && typeof entry.shares === 'number' && Number.isFinite(entry.shares) && entry.shares > 0)
-    if (!held.length) {
-      story.value = null
-      emptyDescription.value = zeroHoldingCount.value
-        ? `有 ${zeroHoldingCount.value} 条 0 份持仓记录，不计入正持仓金额和排行；可在自选页继续编辑。`
-        : '仅关注基金不计入持仓金额和排行；请在自选页录入正持仓。'
-      return
-    }
-    const codes = [...new Set(held.map((e) => e.code))]
-
-    // 并行拉取数据
-    const estMap = await fetchEstimates(codes)
-    estMap.forEach((v, k) => { est.value[k] = v })
-
-    await Promise.all(codes.map(async (code) => {
-      try {
-        const [d, sig, sc] = await Promise.all([
-          funds.detail(code),
-          funds.signal(code).catch(() => null),
-          funds.score(code).catch(() => null),
-        ])
-        meta.value[code] = {
-          nav: d.latest_nav,
-          navDate: d.latest_nav_date,
-          navStale: typeof d.stale === 'boolean' ? d.stale : null,
-          type: d.type || '其他',
-          navMove: latestNavMove(d.nav_history),
-          signalEvidence: sig ? {
-            value: sig.signal,
-            coverage: sig.coverage ?? null,
-            stale: typeof sig.data_stale === 'boolean' ? sig.data_stale : null,
-            asOfDate: sig.as_of_date ?? null,
-          } : null,
-          scoreEvidence: sc ? {
-            score: sc.score,
-            star: sc.star,
-            coverage: sc.coverage,
-            eligible: sc.eligible,
-            stale: typeof sc.data_stale === 'boolean' ? sc.data_stale : null,
-            asOfDate: sc.as_of_date ?? null,
-          } : null,
-        }
-      } catch {
-        meta.value[code] = {
-          nav: null,
-          navDate: null,
-          navStale: null,
-          type: '其他',
-          navMove: null,
-          signalEvidence: null,
-          scoreEvidence: null,
-        }
-      }
-    }))
-
-    // 编译故事
-    const hlds = held.map((e) => {
-      const m = meta.value[e.code]
-      const nav = m?.nav ?? null
-      const estimate = est.value[e.code]
-      const move = preferredDailyMove(estimate, m?.navMove, m?.type || e.name)
-      const today = move && move.change != null && Number.isFinite(move.change)
-        && move.baseNav != null && Number.isFinite(move.baseNav) && move.baseNav > 0
-        ? e.shares! * move.baseNav * move.change / 100 : null
-      const usesDetailNav = Boolean(today != null && m?.navMove && move?.label === '净' && move.date === m.navMove.date)
-      const todayStale = today == null
-        ? null
-        : usesDetailNav
-          ? m?.navStale ?? null
-          : estimate
-            ? estimateDataFreshness(estimate) !== 'fresh'
-            : null
-      return {
-        code: e.code, name: e.name || e.code, type: m?.type || '其他',
-        shares: e.shares!, cost: e.cost ?? null,
-        nav, navDate: m?.navDate ?? null, navStale: m?.navStale ?? null,
-        today, todayDate: today != null ? move?.date ?? null : null, todayStale,
-        detailStale: m?.navStale ?? null,
-        signalEvidence: m?.signalEvidence ?? null,
-        scoreEvidence: m?.scoreEvidence ?? null,
-      }
-    })
-
-    story.value = compileStoryData({ holdings: hlds })
-  } catch { /* skip */ }
-  finally { loading.value = false }
-})
-
-// 持仓收益排序图
-const barOption = computed(() => {
-  if (!story.value?.coverage.returns.publishable) return null
-  const sorted = [...story.value.holdings].sort((a, b) => (b.rate as number) - (a.rate as number))
-  return {
-    grid: { left: 90, right: 50, top: 10, bottom: 28 },
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'value', axisLabel: { fontSize: 10, formatter: '{value}%' } },
-    yAxis: { type: 'category', data: sorted.map((h) => h.name).reverse(), axisLabel: { fontSize: 10, width: 80, overflow: 'truncate' }, inverse: true },
-    series: [{
-      type: 'bar', data: sorted.map((h) => +(h.rate as number).toFixed(2)).reverse(),
-      itemStyle: { color: (p: any) => p.value >= 0 ? '#C44536' : '#3D8B63' },
-    }],
-  }
-})
-
-// 导出 PNG
-async function doExport() {
-  if (!cardRef.value) return
-  exporting.value = true; exportErr.value = ''
-  try {
-    const { toPng } = await import('html-to-image')
-    const dataUrl = await toPng(cardRef.value, { pixelRatio: 2, backgroundColor: 'var(--bg, #f5f6f7)' })
-    const a = document.createElement('a')
-    a.href = dataUrl
-    a.download = `司南周报_${new Date().toISOString().slice(0, 10)}.png`
-    a.click()
-  } catch (e: any) {
-    exportErr.value = e?.message || '导出失败'
-  }
-  finally { exporting.value = false }
-}
+const {
+  loading, story, inputError, zeroHoldingCount, emptyDescription, exporting, exportErr,
+  cardRef, chart, barOption, doExport,
+} = useStory()
 
 const fp = (n: number | null | undefined) => n != null ? (n >= 0 ? '+' : '') + n.toFixed(2) + '%' : '--'
 const fn = (n: number | null | undefined) => n != null && Number.isFinite(n)
@@ -208,14 +43,16 @@ function totalProfitLabel(data: StoryData): string {
   <div class="page">
     <van-nav-bar title="数据故事">
       <template #right>
-        <van-button size="mini" plain icon="down" :loading="exporting" :disabled="loading || !story" @click="doExport">导出长图</van-button>
+        <van-button size="small" plain icon="down" aria-label="导出长图" :loading="exporting" :disabled="loading || !story" @click="doExport">导出长图</van-button>
       </template>
     </van-nav-bar>
 
     <div class="page-body">
       <van-loading v-if="loading" style="text-align:center;padding:40px" />
       <section v-else-if="inputError" class="sc-coverage-warning" role="alert">{{ inputError }}</section>
-      <van-empty v-else-if="!story" :description="emptyDescription" />
+      <EmptyPanel v-else-if="!story" icon="book" title="暂无可生成的组合周报" :message="emptyDescription">
+        <button type="button" class="action-btn" @click="$router.push('/watch')">管理自选持仓</button>
+      </EmptyPanel>
 
       <div v-if="story && zeroHoldingCount" class="sc-coverage-warning" role="status">另有 {{ zeroHoldingCount }} 条 0 份持仓记录；不计入正持仓金额和排行，可在自选页继续编辑。</div>
 
@@ -292,7 +129,7 @@ function totalProfitLabel(data: StoryData): string {
             <div class="sc-sec-title">信号分布</div>
             <div class="sc-chips">
               <span v-for="(cnt, sig) in story.signalDist" :key="sig" class="sc-chip"
-                :style="{ background: { '买入': '#F6E3E0', '定投': '#FAF3E2', '持有': '#ECEFE9', '减仓': '#E6F0E9' }[sig] || '#F2F3EF' }">
+                :style="{ background: { '买入':'var(--danger-soft)', '定投':'var(--gold-soft)', '持有':'var(--chip-bg)', '减仓':'var(--success-soft)' }[sig] || 'var(--chip-bg)' }">
                 {{ sig }} {{ cnt }}
               </span>
             </div>
@@ -306,7 +143,7 @@ function totalProfitLabel(data: StoryData): string {
           <!-- 持仓收益排行 -->
           <div class="sc-section" v-if="barOption">
             <div class="sc-sec-title">持仓收益对比</div>
-            <Chart :option="barOption" height="220px" />
+            <Chart ref="chart" :option="barOption" label="持仓排行" :height="Math.min(760, Math.max(220, story.holdings.length * 44 + 40)) + 'px'" />
           </div>
           <div class="sc-section" v-else-if="story.holdingCount > 0">
             <div class="sc-sec-title">持仓收益对比</div>
@@ -344,31 +181,4 @@ function totalProfitLabel(data: StoryData): string {
   </div>
 </template>
 
-<style scoped>
-.story-card {
-  background: var(--card-bg, #fff);
-  border-radius: 12px;
-  padding: 18px;
-  margin-bottom: 12px;
-}
-.sc-header { margin-bottom: 16px; }
-.sc-brand { font-size: 20px; font-weight: 700; color: var(--text); }
-.sc-date { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
-.sc-section { margin-bottom: 16px; }
-.sc-sec-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-.sc-overview { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.sc-ov { background: var(--chip-bg); border-radius: 8px; padding: 10px; }
-.sco-label { display: block; font-size: 11px; color: var(--text-muted); }
-.sco-val { display: block; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.sco-val.big { font-size: 24px; }
-.sco-val em { font-style: normal; font-size: 13px; margin-left: 6px; }
-.sc-trace { display: grid; gap: 3px; margin-top: 9px; color: var(--text-hint); font-size: 10px; line-height: 1.5; }
-.sc-coverage-warning { display: grid; gap: 4px; margin-top: 8px; padding: 8px 10px; color: var(--text-secondary); background: var(--chip-bg); border-radius: 7px; font-size: 11px; line-height: 1.55; }
-.sc-missing { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
-.sc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.sc-chip { padding: 4px 10px; border-radius: 12px; font-size: 12px; }
-.sc-summary { font-size: 13px; line-height: 1.8; color: var(--text-secondary); white-space: pre-line; }
-.sc-disclaimer { font-size: 10px; color: var(--text-hint); margin-top: 12px; line-height: 1.5; text-align: center; }
-.act-row { margin-bottom: 12px; }
-.export-err { font-size: 12px; color: #C44536; text-align: center; }
-</style>
+<style scoped src="./story/story.css"></style>

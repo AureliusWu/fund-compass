@@ -4,14 +4,16 @@ import { normalizeWorkerRuntime, type WorkerCronReason, type WorkerHealth } from
 
 describe('operations worker degradation visibility', () => {
   it('renders the latest Worker warning with warning styling', () => {
-    const source = readFileSync(new URL('./OperationsPage.vue', import.meta.url), 'utf8')
+    const source = ['./OperationsPage.vue','./operations/useOperations.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
     expect(source).toContain('worker?.runtime?.last_warning')
     expect(source).toContain('class="warn-text"')
     expect(source).toContain('worker?.runtime?.decision_status')
   })
 
   it('separates cron entry, cron outcome and actual send attempts with legacy fallbacks', () => {
-    const source = readFileSync(new URL('./OperationsPage.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    const source = ['./OperationsPage.vue','./operations/useOperations.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n').replace(/\r\n/g, '\n')
 
     expect(source).toContain('<span>最近调度</span>')
     expect(source).toContain('<span>调度结果</span>')
@@ -45,7 +47,8 @@ describe('operations worker degradation visibility', () => {
       ['no_publishable_intraday', '无可发布盘中估值'],
       ['notification_already_claimed', '通知已被其他运行领取'],
     ]
-    const source = readFileSync(new URL('./OperationsPage.vue', import.meta.url), 'utf8')
+    const source = ['./OperationsPage.vue','./operations/useOperations.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
     for (const [reason, label] of reasons) {
       expect(source).toContain(`${reason}: '${label}'`)

@@ -5,10 +5,10 @@ import AssetsPage from './AssetsPage.vue'
 
 // Actual compiled Assets page and production portfolio codec/commands. This
 // isolates the view facade; IDB transaction/authority coverage is a separate gate.
-const mocks = vi.hoisted(() => ({ store: null as any, detail: vi.fn(), load: vi.fn(), edit: vi.fn(), toast: vi.fn(),
+const mocks = vi.hoisted(() => ({ store: null as any, confirm: vi.fn(), detail: vi.fn(), load: vi.fn(), edit: vi.fn(), toast: vi.fn(),
   snapDaily: vi.fn(), snapManual: vi.fn(), push: vi.fn(), pull: vi.fn(), reconcile: vi.fn(), charts: [] as unknown[] }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('vant', () => ({ showToast: mocks.toast }))
+vi.mock('vant', () => ({ showToast: mocks.toast, showConfirmDialog: mocks.confirm }))
 vi.mock('@/stores/watchlist', () => ({ useWatchlistStore: () => mocks.store }))
 vi.mock('@/stores/funds', () => ({ useFundsStore: () => ({ detail: mocks.detail }) }))
 vi.mock('@/utils/estimate', () => ({ fetchEstimates: async () => new Map(), latestNavMove: () => null, preferredDailyMove: () => null }))
@@ -51,6 +51,7 @@ function useV5(value: OwnerPortfolioLocal) { mocks.store.authorityState = 'idb';
 function field(root: Node, label: string, value: string) { const item = all(root).find(row => row.tag === 'test-field' && row.props.label === label)!; (item.props['onUpdate:modelValue'] as (value: string) => void)(value) }
 async function confirmManual(root: Node) { const dialog = all(root).find(item => item.tag === 'test-dialog')!; return await (dialog.props.beforeClose as (action: string) => unknown)('confirm') }
 beforeEach(() => {
+  mocks.confirm.mockReset().mockResolvedValue(undefined)
   storage.clear(); businessReads.length = 0; mocks.charts.length = 0
   for (const mock of [mocks.detail, mocks.load, mocks.edit, mocks.toast, mocks.snapDaily, mocks.snapManual, mocks.push, mocks.pull, mocks.reconcile]) mock.mockReset()
   vi.stubGlobal('localStorage', { getItem: (key: string) => { if (['sinan_manual_assets_v1', 'sinan_snapshots'].includes(key)) businessReads.push(key); return storage.get(key) ?? null },
@@ -251,4 +252,24 @@ describe('Assets authority-first portfolio UI', () => {
     expect(download).not.toHaveBeenCalled(); expect(businessReads).toEqual([])
     expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('历史导出未完成或来源已变化'))
   })
+})
+
+
+it('does not remove a cancelled manual asset or apply a confirmation to another portfolio', async () => {
+  const original = await portfolio()
+  useV5(original)
+  const root = await mount()
+  const remove = all(root).find(item => item.props['aria-label'] === '移出 独立现金')!
+  mocks.confirm.mockRejectedValueOnce(new Error('cancelled'))
+  await click(remove)
+  expect(mocks.edit).not.toHaveBeenCalled()
+  let resolve!: () => void
+  mocks.confirm.mockReturnValueOnce(new Promise<void>(done => { resolve = done }))
+  const confirmation = click(remove)
+  expect(mocks.confirm).toHaveBeenCalledTimes(2)
+  mocks.store.portfolioState = await portfolio(false)
+  resolve()
+  await confirmation
+  expect(mocks.edit).not.toHaveBeenCalled()
+  expect(mocks.toast).toHaveBeenCalledWith('资产记录已变化，请重新核对后移出')
 })

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   entries: [] as WatchEntry[],
 }))
 vi.mock('@/stores/funds', () => ({ useFundsStore: () => mocks }))
-vi.mock('@/stores/watchlist', () => ({ useWatchlistStore: () => ({ ...mocks, get activeHoldings() { return mocks.entries } }) }))
+vi.mock('@/stores/watchlist', () => ({ useWatchlistStore: () => ({ ...mocks, authorityState:'legacy', localStorageError:false, get activeHoldings() { return mocks.entries } }) }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { code: '000001' } }),
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),

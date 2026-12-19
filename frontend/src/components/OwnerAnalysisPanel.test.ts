@@ -545,7 +545,8 @@ describe('actual complete v6 source through the analysis SFC, local authority an
     await Promise.all(loading.mock.results.map(result => result.value)); await nextTick()
     const root = await mount(); await sixQualified(root, selected); await nextTick()
     const decision = JSON.parse(selected.response).run.components[0].decision
-    expect(output(home)).toContain(decision.decision_id)
+    // Only the initial render awaits the on-demand action panel. Revocation must stay synchronous.
+    await vi.waitFor(() => expect(output(home)).toContain(decision.decision_id))
     expect(output(watch)).toContain('本轮分析未提供同来源历史比较')
     expect(all(detail).some(row => row.props.title === decision.decision_id)).toBe(true)
     expect(workspace.hasLocalChanges()).toBe(true); expect(analysis.resultFor('510300')!.decision.decision_id).toBe(decision.decision_id)
@@ -594,7 +595,7 @@ describe('real Admin future Policy chain consumed read-only by the v6 analysis S
     const visibleRun = async (id: string | null) => {
       await nextTick()
       if (id) {
-        expect(output(home)).toContain(id); expect(output(watch)).toContain('本轮分析未提供同来源历史比较')
+        await vi.waitFor(() => expect(output(home)).toContain(id)); expect(output(watch)).toContain('本轮分析未提供同来源历史比较')
         expect(all(detail).some(row => row.props.title === id)).toBe(true)
       } else {
         for (const known of allIds) {

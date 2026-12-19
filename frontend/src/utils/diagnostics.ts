@@ -2,6 +2,7 @@
 // 依赖持仓基金的净值序列（从缓存 FundDetail.nav_history 取）。
 
 import { getFundDetail, type NavPoint } from '@/api/client'
+import type { AssetClass, ClassAllocation } from './assetclass'
 
 // ── 相关性矩阵 ─────────────────────────────────────────
 export interface CorrItem { a: string; b: string; aName: string; bName: string; corr: number | null; samples: number }
@@ -26,12 +27,12 @@ export function alignNavHistories(
   histories: { code: string; points: NavPoint[] }[],
   limit = 250,
 ): AlignedNavHistories {
-  if (!histories.length) return { dates: [], values: {} }
+  if (!histories.length || !Number.isSafeInteger(limit) || limit <= 0) return { dates: [], values: {} }
   const maps = histories.map((history) => ({ code: history.code, values: usableNavPoints(history.points) }))
   const dates = [...maps[0].values.keys()]
     .filter((date) => maps.every((history) => history.values.has(date)))
     .sort((a, b) => a.localeCompare(b))
-    .slice(-Math.max(0, limit))
+    .slice(-limit)
   return {
     dates,
     values: Object.fromEntries(maps.map((history) => [
@@ -147,7 +148,7 @@ const SCENARIOS: StressScenario[] = [
   { name: '2018 熊市', desc: '沪深300 -25%，债市 +8%', equityDrop: -25, bondReturn: 8, goldReturn: 5, overseas: -10 },
   { name: '2020 新冠', desc: '沪深300 -15%（V型恢复），债市 +2%', equityDrop: -15, bondReturn: 2, goldReturn: 8, overseas: -20 },
   { name: '2022 调整', desc: '沪深300 -21%，债市 +1%', equityDrop: -21, bondReturn: 1, goldReturn: -2, overseas: -18 },
-  { name: '温和下跌', desc: '权益 -10%，其余不变', equityDrop: -10, bondReturn: 0, goldReturn: 2, overseas: -5 },
+  { name: '温和下跌', desc: '权益 -10%，海外 -5%，固收不变', equityDrop: -10, bondReturn: 0, goldReturn: 2, overseas: -5 },
   { name: '极端风险', desc: '权益 -50%，海外 -40%，仅债市 +2%', equityDrop: -50, bondReturn: 2, goldReturn: -10, overseas: -40 },
 ]
 
@@ -167,6 +168,33 @@ export function stressTest(
     const detail = `权益${equityPct.toFixed(0)}%×${sc.equityDrop}% + 固收${bondPct.toFixed(0)}%×${sc.bondReturn >= 0 ? '+' : ''}${sc.bondReturn}% + 海外${overseasPct.toFixed(0)}%×${sc.overseas}%`
     return { name: sc.name, desc: sc.desc, pnl, pnlPct, detail }
   })
+}
+
+// The scenario model does not assign a return to mixed holdings or to
+// generic commodities. A gold assumption cannot represent every commodity.
+export function allocationStress(classes: ClassAllocation[]) {
+  const supported: AssetClass[] = ['权益', '固收', '海外', '现金']
+  const values = new Map<AssetClass, number>()
+  let total = 0
+  for (const row of classes) {
+    total += row.value
+    if (row.value < 0 || !Number.isFinite(total)) return { results:[], note:'资产市值无效，暂不计算压力测试。' }
+    if (row.value > 0) values.set(row.cls, (values.get(row.cls) ?? 0) + row.value)
+  }
+  if (!total) return { results:[], note:'没有可用于压力测试的正市值。' }
+  const covered = supported.reduce((sum, cls) => sum + (values.get(cls) ?? 0), 0)
+  const missing = [...values.keys()].filter(cls => !supported.includes(cls))
+  if (!covered) return { results:[], note:'场景未覆盖' + missing.join('、') + '类资产，无法估算组合损益。' }
+  const pct = (cls: AssetClass) => ((values.get(cls) ?? 0) / covered) * 100
+  const results = stressTest({
+    equityPct:pct('权益'), bondPct:pct('固收'), overseasPct:pct('海外'), cashPct:pct('现金'), totalValue:covered,
+  })
+  const share = (covered / total) * 100
+  const shareText = share < 0.1 ? '不足 0.1%' : share > 99.9 ? '超过 99.9%' : '约 ' + share.toFixed(1) + '%'
+  const note = missing.length
+    ? '场景覆盖' + shareText + ' 的市值，未覆盖' + missing.join('、') + '类资产。以下金额和比例只针对已覆盖部分。'
+    : ''
+  return { results, note }
 }
 
 // ── 风格箱 ─────────────────────────────────────────────
@@ -200,7 +228,13 @@ export function classifyStyle(fundType: string | null, scale: number | null): St
 export function computeStyleBox(holdings: { code: string; name: string; type: string | null; value: number; scale?: number | null }[]): StyleBoxItem[] {
   const total = holdings.reduce((s, h) => s + h.value, 0)
   if (!total) return []
-  return holdings.map((h) => ({
+  const funds = new Map<string, typeof holdings[number]>()
+  for (const holding of holdings) {
+    const item = funds.get(holding.code)
+    if (item) item.value += holding.value
+    else funds.set(holding.code, { ...holding })
+  }
+  return [...funds.values()].map((h) => ({
     code: h.code, name: h.name,
     style: classifyStyle(h.type, h.scale ?? null),
     value: h.value,
@@ -217,20 +251,25 @@ export function rebalancePlan(
   totalValue: number,
 ): RebalanceAction[] {
   const out: RebalanceAction[] = []
-  for (const c of current) {
+  if (!Number.isFinite(totalValue) || totalValue <= 0) return out
+  // Include zero-weight classes too. Omitting them only showed the
+  // excesses and made a full allocation appear to have an unbalanced gap.
+  const listed = new Map(current.map(row => [row.cls, row]))
+  for (const cls of new Set([...Object.keys(target), ...listed.keys()])) {
+    const c = listed.get(cls) ?? { cls, pct:0, value:0 }
     const t = target[c.cls] ?? 0
     const delta = t - c.pct
     const deltaAmt = (delta / 100) * totalValue
     let action: string, detail: string
     if (Math.abs(delta) < 3) {
-      action = '维持'
-      detail = `偏差 ${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%（容差范围内）`
+      action = '接近'
+      detail = `偏差 ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} 个百分点（容差范围内）`
     } else if (delta > 0) {
-      action = '加仓'
-      detail = `建议增加 ${c.cls} 约 ${Math.abs(deltaAmt).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} 元（+${delta.toFixed(1)}%）`
+      action = '偏低'
+      detail = `低于参考值约 ${Math.abs(deltaAmt).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} 元（+${delta.toFixed(1)} 个百分点）`
     } else {
-      action = '减仓'
-      detail = `建议减少 ${c.cls} 约 ${Math.abs(deltaAmt).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} 元（${delta.toFixed(1)}%）`
+      action = '偏高'
+      detail = `高于参考值约 ${Math.abs(deltaAmt).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} 元（${delta.toFixed(1)} 个百分点）`
     }
     out.push({ cls: c.cls, current: c.pct, target: t, delta, action, detail })
   }

@@ -1,0 +1,20 @@
+.load-error { padding: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--danger); background: var(--card-bg); font-size: 12px; line-height: 1.7; }
+.sum-row { display: grid; grid-template-columns: repeat(3, 1fr); }
+.sum-row .k { font-size: 13px; color: var(--text-muted); }
+.sum-row .v { font-size:clamp(18px,2vw,26px); font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; color: var(--teal); }
+.src { font-size: 13px; color: var(--text-muted); margin-top: 8px; }
+.st { display: flex; align-items: center; font-size: 12px; margin: 9px 0; }
+.st-rk { width: 18px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.st-nm { width:clamp(92px,25%,235px); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-nm em { font-style: normal; color: var(--text-muted); font-size: 13px; margin-left: 4px; }
+.st-nm em i { font-style: normal; color: var(--teal); }
+.st-bar { flex: 1; height: 6px; background: var(--teal-mist); border-radius: 3px; margin: 0 8px; overflow: hidden; }
+.st-bar i { display: block; height: 100%; background: var(--teal); border-radius: 3px; }
+.st-pct { width: 46px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.st-val { min-width:60px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.note { font-size: 13px; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
+
+.sum-row>div { min-width:0 }
+.st { font-size:14px; padding:8px 0; gap:8px }
+.st-val{overflow-wrap:anywhere;max-width:30%}
+@media(max-width:560px){.st{font-size:12px;gap:3px}.sum-row .k{font-size:12px}.st-nm em{display:block;font-size:11px;margin:0}.st-bar{margin-inline:3px}}

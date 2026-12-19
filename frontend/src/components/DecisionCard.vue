@@ -3,14 +3,14 @@ import type { DecisionResp } from '@/api/client'
 
 defineProps<{ decision: DecisionResp }>()
 
-const ACTION_STYLE: Record<string, { bg: string; color: string }> = {
-  '买入': { bg: 'rgba(196,69,54,0.12)', color: '#C44536' },
-  '分批定投': { bg: 'rgba(76,126,103,0.12)', color: '#4C7E67' },
-  '观望': { bg: 'rgba(168,178,168,0.15)', color: '#5A6A60' },
-  '加仓': { bg: 'rgba(196,69,54,0.12)', color: '#C44536' },
-  '持有': { bg: 'rgba(90,106,96,0.10)', color: '#5A6A60' },
-  '减仓': { bg: 'rgba(200,167,91,0.15)', color: '#9A7B3C' },
-  '卖出': { bg: 'rgba(90,106,96,0.12)', color: '#5A6A60' },
+const ACTION_STYLE: Record<string, { background:string; color:string }> = {
+  '买入': { background:'var(--danger-soft)', color:'var(--danger)' },
+  '分批定投': { background:'var(--success-soft)', color:'var(--teal)' },
+  '观望': { background:'var(--chip-bg)', color:'var(--text-muted)' },
+  '加仓': { background:'var(--danger-soft)', color:'var(--danger)' },
+  '持有': { background:'var(--chip-bg)', color:'var(--text-secondary)' },
+  '减仓': { background:'var(--gold-soft)', color:'var(--gold)' },
+  '卖出': { background:'var(--chip-bg)', color:'var(--text-secondary)' },
 }
 
 function actionStyle(action: string) {
@@ -57,16 +57,16 @@ function actionStyle(action: string) {
   font-family: 'Noto Serif SC', 'PingFang SC', serif;
 }
 .conf { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-.conf-高 { color: #4C7E67; font-weight: 600; }
-.conf-中 { color: #9A7B3C; }
-.conf-低 { color: #A8B2A8; }
+.conf-高 { color: var(--teal); font-weight: 600; }
+.conf-中 { color: var(--warn); }
+.conf-低 { color: var(--text-muted); }
 .summary { font-size: 14px; line-height: 1.6; color: var(--text); margin-bottom: 10px; }
-.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; }.facts span { padding: 3px 7px; border-radius: 999px; background: var(--bg-soft, #F2F6F1); color: var(--text-secondary); font-size: 11px; }.data-time { color: var(--text-hint); font-size: 10px; line-height: 1.5; margin-bottom: 8px; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 8px; }.facts span { padding: 3px 7px; border-radius: 999px; background: var(--bg-soft, #F2F6F1); color: var(--text-secondary); font-size: 12px; }.data-time { color: var(--text-hint); font-size: 12px; line-height: 1.5; margin-bottom: 8px; }
 .block { font-size: 12px; color: var(--text-secondary); margin: 8px 0; }
 .block ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; }
-.lbl { font-size: 11px; font-weight: 600; color: #4C7E67; margin-bottom: 2px; }
-.block.warn .lbl { color: #C44536; }
+.lbl { font-size: 12px; font-weight: 600; color: var(--teal); margin-bottom: 2px; }
+.block.warn .lbl { color: var(--danger); }
 .pos { font-size: 12px; color: var(--text-secondary); background: var(--bg-soft, #F2F6F1); border-radius: 8px; padding: 8px 10px; margin-top: 8px; line-height: 1.5; }
-.next { font-size: 11px; color: var(--text-hint); margin-top: 8px; }
-.disc { font-size: 11px; color: var(--text-hint); margin-top: 8px; line-height: 1.5; }
+.next { font-size: 12px; color: var(--text-hint); margin-top: 8px; }
+.disc { font-size: 12px; color: var(--text-hint); margin-top: 8px; line-height: 1.5; }
 </style>

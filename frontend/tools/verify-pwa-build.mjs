@@ -19,6 +19,10 @@ const checks = [
   ['worker activates without waiting', /self\.skipWaiting\(\)/.test(worker)],
   ['worker claims existing clients', /\.clientsClaim\(\)/.test(worker)],
   ['runtime data cache is schema-versioned', worker.includes('cacheName:"fc-data-v8"')],
+  ['installation excludes datasets, chart engine, hero and manifest icons',
+    !/url:"(?:data\/|assets\/(?:echarts-|river-)|pwa-\d+x\d+\.png)/.test(worker)],
+  ['content-addressed chunks and manifests use separate caches',
+    worker.includes('cacheName:"fc-static-parts-v2"') && worker.includes('cacheName:"fc-static-manifests-v2"')],
 ]
 
 const failed = checks.filter(([, passed]) => !passed).map(([label]) => label)

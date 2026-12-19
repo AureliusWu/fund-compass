@@ -7,6 +7,7 @@ import { loadManagerDataset, type ManagerDataset } from '@/utils/managers'
 import { useWatchlistStore } from '@/stores/watchlist'
 import { showToast } from 'vant'
 import { getFunds, type FundsResp } from '@/api/client'
+import { exportRankCSV } from '@/utils/export'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('vant', () => ({ showToast: vi.fn() }))
@@ -324,5 +325,62 @@ describe('real Screen SFC proposal lifecycle', () => {
     expect(signal?.aborted).toBe(true)
     finish({ sort: 'r1y' }); await settle()
     expect(text(root)).not.toContain('确认条件并筛选')
+  })
+})
+
+
+describe('compact snapshot ranking', () => {
+  async function rank() {
+    const data = dataset()
+    const funds = Array.from({ length:208 }, (_,i) => ({
+      ...data.funds[0], c:String(i+1).padStart(6,'0'), n:'样本' + i,
+      r6m:23, r1y:16, r3y:20, fee:i % 2 ? 0.15 : 0,
+    }))
+    vi.mocked(loadScreener).mockResolvedValueOnce({ ...data, funds })
+    return mount('排行筛选')
+  }
+  const button = (root:Node,label:string) => find(root,item => item.tag === 'button' && text(item).trim() === label)!
+  const rows = (root:Node):number => (root.props.role === 'listitem' ? 1 : 0) + root.children.reduce((n,c) => n+rows(c),0)
+
+  it('keeps the first paint small, resets pagination with the filters and exports the full capped result', async () => {
+    const root = await rank()
+    expect(rows(root)).toBe(25)
+    expect(text(root)).toContain('分')
+    ;(button(root,'显示更多').props.onClick as () => void)()
+    await settle()
+    expect(rows(root)).toBe(50)
+    ;(button(root,'导出前 200 条').props.onClick as () => void)()
+    expect(vi.mocked(exportRankCSV).mock.calls.at(-1)?.[0]).toHaveLength(200)
+    ;(button(root,'近3年').props.onClick as () => void)()
+    await settle()
+    expect(rows(root)).toBe(25)
+    ;(button(root,'债券型').props.onClick as () => void)()
+    await settle()
+    expect(rows(root)).toBe(0)
+    ;(button(root,'清空条件').props.onClick as () => void)()
+    await settle()
+    expect(rows(root)).toBe(25)
+  })
+
+  it('accepts numeric zero as a real fee limit', async () => {
+    const root = await rank()
+    const fee = find(root, item => item.props['aria-label'] === '费率上限')!
+    fee.value = '0'
+    fee.listeners.input.forEach(listener => listener({ target:fee }))
+    await settle()
+    expect(text(root)).toContain('104 只')
+    expect(rows(root)).toBe(25)
+  })
+
+  it('retires the quality rank at Beijing midnight without another fetch', async () => {
+    vi.setSystemTime(new Date('2026-10-11T15:59:59Z'))
+    const root = await rank()
+    expect(button(root,'综合质量').props['aria-pressed']).toBe(true)
+    await vi.advanceTimersByTimeAsync(1100)
+    await settle()
+    expect(button(root,'综合质量').props.disabled).toBe(true)
+    expect(button(root,'近1年').props['aria-pressed']).toBe(true)
+    expect(text(root)).toContain('仅供历史参考')
+    expect(vi.mocked(loadScreener)).toHaveBeenCalledOnce()
   })
 })

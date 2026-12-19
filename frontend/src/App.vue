@@ -1,150 +1,128 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { getTheme, toggleTheme, type Theme } from './utils/theme'
-import Icon from '@/components/Icon.vue'
-import { MAIN_NAV_ITEMS } from '@/utils/presentation'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getTheme, toggleTheme } from './utils/theme'
+import { primary, tools, system } from './shell/navigation'
+import Brand from './shell/Brand.vue'
+import Glyph from './shell/CompassIcon.vue'
+import { APP_VERSION } from '@/version'
 
-const theme = ref<Theme>(getTheme())
+const SearchDialog = defineAsyncComponent(() => import('./shell/SearchDialog.vue'))
+const route = useRoute()
+const router = useRouter()
+const theme = ref(getTheme())
+const searchOpen = ref(false)
+const more = ref<HTMLDialogElement>()
 const appError = ref(false)
+const navError = ref(false)
+const loadingRoute = ref(false)
+const date = ref('')
+const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month:'long', day:'numeric', weekday:'long' })
+let timer: ReturnType<typeof setInterval>
+const hooks = [
+  router.beforeEach(() => { loadingRoute.value = true }),
+  router.afterEach(() => {
+    loadingRoute.value = false
+    navError.value = false
+    more.value?.close()
+    searchOpen.value = false
+  }),
+  router.onError(() => { loadingRoute.value = false; navError.value = true }),
+]
 
-function showAppError() {
-  appError.value = true
+function syncTheme() { theme.value = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' }
+function syncDate() { date.value = clock.format(new Date()) }
+function fail() { appError.value = true }
+function reload() { window.location.reload() }
+function onShortcut(e: KeyboardEvent) {
+  if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return
+  if (document.querySelector('dialog[open], .van-overlay:not([style*="display: none"])')) return
+  e.preventDefault()
+  searchOpen.value = true
 }
-
-function reloadPage() {
-  window.location.reload()
-}
-
-onMounted(() => window.addEventListener('fund-compass-error', showAppError))
-onBeforeUnmount(() => window.removeEventListener('fund-compass-error', showAppError))
-
-function onToggleTheme() {
-  theme.value = toggleTheme()
-}
+onMounted(() => {
+  syncDate()
+  timer = setInterval(syncDate, 60_000)
+  window.addEventListener('fund-compass-error', fail)
+  window.addEventListener('compass-theme', syncTheme)
+  window.addEventListener('keydown', onShortcut)
+})
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  hooks.forEach(stop => stop())
+  window.removeEventListener('fund-compass-error', fail)
+  window.removeEventListener('compass-theme', syncTheme)
+  window.removeEventListener('keydown', onShortcut)
+})
 </script>
 
 <template>
-  <div class="app">
-    <!-- 顶部远山装饰 -->
-    <svg class="mountain-decor top" viewBox="0 0 1440 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="mt-far" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#6B8E78" stop-opacity="0.18" />
-          <stop offset="100%" stop-color="#6B8E78" stop-opacity="0" />
-        </linearGradient>
-        <linearGradient id="mt-near" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#4C7E67" stop-opacity="0.12" />
-          <stop offset="100%" stop-color="#4C7E67" stop-opacity="0" />
-        </linearGradient>
-        <linearGradient id="mt-gold" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#C8A75B" stop-opacity="0.08" />
-          <stop offset="100%" stop-color="#C8A75B" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      <!-- 远山 -->
-      <path d="M0 200L0 120Q120 90 200 110Q280 130 360 85Q440 40 520 75Q600 110 680 60Q760 10 840 55Q920 100 1000 50Q1080 0 1160 40Q1240 80 1320 30Q1400 -20 1440 20V200Z" fill="url(#mt-far)" />
-      <!-- 近山 -->
-      <path d="M0 200L0 145Q180 110 360 140Q540 170 720 120Q900 70 1080 105Q1260 140 1440 95V200Z" fill="url(#mt-near)" />
-      <!-- 描金山脊 -->
-      <path d="M0 155Q180 125 360 152Q540 178 720 133Q900 88 1080 118Q1260 148 1440 108" fill="none" stroke="#C8A75B" stroke-opacity="0.06" stroke-width="2" />
-    </svg>
-
-    <!-- 底部云雾 -->
-    <svg class="mountain-decor bottom" viewBox="0 0 1440 160" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="mt-mist" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stop-color="#8FAE91" stop-opacity="0.08" />
-          <stop offset="100%" stop-color="#8FAE91" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="300" cy="140" rx="400" ry="40" fill="url(#mt-mist)" />
-      <ellipse cx="900" cy="130" rx="500" ry="50" fill="url(#mt-mist)" />
-      <ellipse cx="1300" cy="145" rx="350" ry="35" fill="url(#mt-mist)" />
-    </svg>
-
-    <router-view class="app-main" />
-
-    <div v-if="appError" class="app-error" role="alert">
-      <span>页面运行异常，请刷新后重试</span>
-      <button type="button" @click="reloadPage">刷新</button>
+  <a class="skip" href="#main-content" @click.prevent="($refs.main as HTMLElement).focus()">跳到主要内容</a>
+  <aside class="rail">
+    <Brand />
+    <nav aria-label="主导航">
+      <router-link v-for="item in primary" :key="item.to" :to="item.to">
+        <Glyph :name="item.icon" />{{ item.label }}
+      </router-link>
+    </nav>
+    <nav aria-label="研究工具">
+      <h2>研究工具</h2>
+      <router-link v-for="item in tools" :key="item.to" :to="item.to">
+        <Glyph :name="item.icon" />{{ item.label }}
+      </router-link>
+    </nav>
+    <div class="rail-foot">
+      <router-link :to="system.to"><Glyph name="pulse" />运行状态</router-link>
+      <small>司南基金 · v{{ APP_VERSION }}</small>
     </div>
-
-    <van-tabbar route :safe-area-inset-bottom="true">
-      <van-tabbar-item v-for="item in MAIN_NAV_ITEMS" :key="item.to" :to="item.to">
-        <template #icon>
-          <Icon :name="item.icon" :size="20" />
-        </template>
-        {{ item.label }}
-      </van-tabbar-item>
-    </van-tabbar>
-
-    <!-- 描金主题切换 -->
-    <span class="theme-btn gold-hover" @click="onToggleTheme">
-      <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="16" />
-    </span>
+  </aside>
+  <div class="app">
+    <header class="toolbar">
+      <div class="toolbar-inner">
+        <div class="location">
+          <strong>{{ [...primary, ...tools].find(d => d.to === route.path)?.label || route.meta.title }}</strong>
+          <span class="today"><Glyph name="date" :size="15" />{{ date }}</span>
+        </div>
+        <Brand />
+        <div class="toolbar-actions">
+          <button class="search-trigger" aria-label="搜索基金" aria-haspopup="dialog" @click="searchOpen = true">
+            <Glyph name="search" :size="19" /><span>搜索基金名称或代码</span><kbd>Ctrl K</kbd>
+          </button>
+          <button class="theme-toggle" :aria-label="theme === 'dark' ? '切换浅色模式' : '切换深色模式'" @click="theme = toggleTheme()">
+            <Glyph :name="theme === 'dark' ? 'sun' : 'moon'" />
+          </button>
+          <button type="button" class="open-tools" aria-haspopup="dialog" aria-label="更多功能"
+            :class="{ active: [...tools, system].some(i => i.to === route.path) }" @click="more?.showModal()">
+            <Glyph name="menu" :size="22"/>
+          </button>
+        </div>
+      </div>
+      <div v-if="loadingRoute" role="progressbar" aria-label="加载页面" class="route-progress"></div>
+    </header>
+    <main id="main-content" ref="main" tabindex="-1">
+      <router-view v-slot="{ Component, route: current }">
+        <component :is="Component" :key="current.name === 'screen' ? current.fullPath : current.path" class="app-main" />
+      </router-view>
+    </main>
+    <div v-if="appError || navError" class="app-error" role="alert">
+      <span>{{ navError ? '页面加载失败，请检查网络后重试' : '页面运行异常，请刷新后重试' }}</span>
+      <button @click="reload">刷新</button>
+      <button aria-label="关闭" @click="appError = navError = false"><Glyph name="close" :size="16" /></button>
+    </div>
   </div>
+  <nav class="mobile-tabs" aria-label="移动导航">
+    <router-link v-for="item in primary" :key="item.to" :to="item.to">
+      <Glyph :name="item.icon" :size="21" />{{ item.short }}
+    </router-link>
+  </nav>
+  <dialog ref="more" class="more-dialog" aria-label="更多功能" @click.self="more?.close()">
+    <section>
+      <header>更多功能<button class="icon-button" aria-label="关闭" @click="more?.close()"><Glyph name="close"/></button></header>
+      <router-link v-for="item in [...tools, system]" :key="item.to" :to="item.to" @click="more?.close()">
+        <Glyph :name="item.icon" />{{ item.label }}<Glyph name="chevron" :size="15" />
+      </router-link>
+    </section>
+  </dialog>
+  <SearchDialog v-if="searchOpen" @close="searchOpen = false" />
 </template>
-
-<style scoped>
-.app { position: relative; min-height: 100%; }
-
-.app-error {
-  position: fixed;
-  left: 50%;
-  bottom: 76px;
-  z-index: 120;
-  width: min(420px, calc(100% - 32px));
-  transform: translateX(-50%);
-  padding: 10px 12px;
-  border: 1px solid var(--danger);
-  border-radius: 8px;
-  background: var(--card-bg);
-  box-shadow: var(--shadow-sm);
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.app-error button {
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  cursor: pointer;
-}
-
-.theme-btn {
-  position: fixed;
-  right: 14px;
-  bottom: 70px;
-  z-index: 99;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  user-select: none;
-  color: var(--teal);
-}
-
-.theme-btn:hover {
-  color: var(--gold);
-  border-color: var(--gold);
-}
-
-/* 让 tabbar icon 默认墨色，选中青绿 */
-:deep(.van-tabbar-item__icon) {
-  color: var(--ink-muted);
-  transition: color 0.2s ease;
-}
-:deep(.van-tabbar-item--active .van-tabbar-item__icon) {
-  color: var(--teal);
-}
-</style>
+<style src="./shell/shell.css"></style>

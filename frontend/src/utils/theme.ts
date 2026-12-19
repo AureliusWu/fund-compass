@@ -1,44 +1,39 @@
-// 暗黑模式（V3-11）。CSS 变量驱动，localStorage 持久化偏好。
-// 切换 document.documentElement data-theme 属性，CSS 通过 [data-theme="dark"] 覆盖变量。
-
 const KEY = 'sinan_theme'
-
 export type Theme = 'light' | 'dark'
+let local: Theme | null = null
 
-export function getTheme(): Theme {
+function stored(): Theme | null {
   try {
-    const v = localStorage.getItem(KEY)
-    if (v === 'dark' || v === 'light') return v
-  } catch { /* ignore */ }
-  // 跟随系统偏好
-  if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) return 'dark'
-  return 'light'
+    const t = localStorage.getItem(KEY)
+    return t === 'dark' || t === 'light' ? t : null
+  } catch { return null }
 }
-
+export function getTheme(): Theme {
+  return local ?? stored() ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+}
+export function applyTheme(t: Theme): void {
+  document.documentElement.dataset.theme = t
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#182628' : '#ffffff')
+  window.dispatchEvent(new Event('compass-theme'))
+}
 export function setTheme(t: Theme): void {
-  try { localStorage.setItem(KEY, t) } catch { /* ignore */ }
+  local = t
+  try { localStorage.setItem(KEY,t) } catch { /* session-only choice */ }
   applyTheme(t)
 }
-
-export function applyTheme(t: Theme): void {
-  document.documentElement.setAttribute('data-theme', t)
-  // 更新 meta theme-color（浏览器地址栏/状态栏颜色）
-  const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', t === 'dark' ? '#151C18' : '#4C7E67')
-}
-
 export function toggleTheme(): Theme {
-  const cur = getTheme()
-  const next: Theme = cur === 'dark' ? 'light' : 'dark'
+  const next = getTheme() === 'dark' ? 'light' : 'dark'
   setTheme(next)
   return next
 }
-
-// 初始化时调用一次
 export function initTheme(): void {
   applyTheme(getTheme())
-  // 监听系统主题变化（用户未手动设置时跟随）
-  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (!localStorage.getItem(KEY)) applyTheme(getTheme())
+  window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => {
+    if (!local && !stored()) applyTheme(getTheme())
+  })
+  window.addEventListener('storage', event => {
+    if (event.key !== KEY && event.key !== null) return
+    local = null
+    applyTheme(getTheme())
   })
 }

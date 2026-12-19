@@ -1,0 +1,35 @@
+.page-body { max-width:760px }
+.report { --danger:#b83f35; --success:#117352; --text-muted:#526b5e; color:#17382e; color-scheme:light; overflow-wrap:anywhere }
+.stale { font-size:13px; color:#835710; background:#fff5df; padding:10px; border-radius:8px }
+
+.report { background: #fff; border-radius: 12px; padding:clamp(16px,2.6vw,34px); box-shadow:var(--shadow-sm); border:1px solid var(--border); }
+.r-head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid #C8A75B; padding-bottom: 8px; }
+.brand { font-size: 17px; font-weight: 700; color: #4C7E67; letter-spacing: 1px; }
+.r-title { font-size: 12px; color: #5A6A60; }
+.r-name { font-size: 19px; font-weight: 600; color: #1F2C24; margin-top: 12px; }
+.r-meta { font-size: 12px; color: #5A6A60; margin-top: 4px; line-height: 1.5; }
+.r-hero { display: flex; justify-content: space-between; margin: 14px 0 4px; }
+.hb .hk { font-size: 12px; color: #5A6A60; }
+.hv { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.hv.green { color: #4C7E67; }
+.hv small { font-size: 13px; color: #60766c; font-weight: 400; }
+.hs { font-size: 13px; color: #945d0f; letter-spacing: 1px; }
+.hr { font-size: 12px; color: #60766c; margin-top: 1px; }
+.r-sec { font-size: 12px; color: #5A6A60; font-weight: 600; margin: 16px 0 8px; }
+.r-comp { display: flex; align-items: center; font-size: 12px; margin: 7px 0; }
+.r-comp .cn { width: 36px; color: #5A6A60; }
+.r-comp .bar { flex: 1; height: 7px; background: #EEF1EC; border-radius: 4px; margin: 0 10px; overflow: hidden; }
+.r-comp .bar i { display: block; height: 100%; background: #4C7E67; border-radius: 4px; }
+.r-comp .cv { width: 28px; text-align: right; color: #1F2C24; }
+.r-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.r-grid > div { display: flex; flex-direction: column; align-items: center; background: #F2F6F1; border-radius: 8px; padding: 8px 0; }
+.gk { font-size: 12px; color: #5A6A60; }
+.gv { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 3px; }
+.r-sig { display: flex; align-items: baseline; gap: 10px; background: #F2F6F1; border-radius: 8px; padding: 10px 12px; }
+.r-sig .sg { font-size: 18px; font-weight: 700; }
+.r-sig .sl { font-size: 12px; color: #5A6A60; line-height: 1.5; }
+.r-verdict { font-size: 13px; color: #1F2C24; line-height: 1.6; background: #F0F5F2; border-radius: 8px; padding: 12px; margin-top: 16px; }
+.r-foot { font-size: 12px; color: #60766c; line-height: 1.6; margin-top: 14px; text-align: center; }
+.acts { display: flex; gap: 12px; margin-top: 16px; }
+
+@media (max-width:420px){.r-grid{grid-template-columns:repeat(2,1fr)}.hv{font-size:25px}.r-hero{gap:8px}.hb{min-width:0}.r-sig .sg{white-space:nowrap}}

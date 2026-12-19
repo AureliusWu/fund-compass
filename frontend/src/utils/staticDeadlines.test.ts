@@ -98,8 +98,48 @@ describe.each(loaders)('$name loader boundaries', loader => {
     await expect(load()).resolves.toBeTruthy()
   })
 
-  it('does not let cancelling one caller cancel an unrelated load', async () => {
+  it('shares the collection without cancelling an active subscriber', async () => {
     const load = await loader.load()
+    let resolveLegacy!: (value: ReturnType<typeof response>) => void
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({}, 404))
+      .mockImplementationOnce(() => new Promise(resolve => { resolveLegacy = resolve }))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    const first = load({ signal: controller.signal })
+    const firstAssertion = expect(first).rejects.toMatchObject({ kind:'cancelled' })
+    const second = load()
+    await vi.advanceTimersByTimeAsync(0)
+    controller.abort()
+    await firstAssertion
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(false)
+    resolveLegacy(legacy(loader))
+    await expect(second).resolves.toBeTruthy()
+  })
+
+  it('immediately retires the last cancelled request before a same-tick retry', async () => {
+    const load = await loader.load()
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(response({}, 404))
+      .mockResolvedValueOnce(legacy(loader))
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    const first = load({ signal:controller.signal })
+    const assertion = expect(first).rejects.toMatchObject({ kind:'cancelled' })
+    controller.abort()
+    const second = load()
+    await assertion
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    await expect(second).resolves.toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not let cancelling one collection cancel the other collection', async () => {
+    const load = await loader.load()
+    const other = loaders.find(item => item.name !== loader.name)!
+    const independent = await other.load()
     let resolveLegacy!: (value: ReturnType<typeof response>) => void
     const fetchMock = vi.fn()
       .mockImplementationOnce(() => new Promise(() => {}))
@@ -109,13 +149,13 @@ describe.each(loaders)('$name loader boundaries', loader => {
     const controller = new AbortController()
     const first = load({ signal: controller.signal })
     const firstAssertion = expect(first).rejects.toMatchObject({ kind: 'cancelled' })
-    const second = load()
+    const second = independent()
     await vi.advanceTimersByTimeAsync(0)
     controller.abort()
     await firstAssertion
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
     expect(fetchMock.mock.calls[2][1].signal.aborted).toBe(false)
-    resolveLegacy(legacy(loader))
+    resolveLegacy(legacy(other))
     await expect(second).resolves.toBeTruthy()
   })
 

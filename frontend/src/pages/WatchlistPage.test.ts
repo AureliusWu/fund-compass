@@ -16,7 +16,8 @@ vi.mock('@/components/OwnerSessionPanel.vue', () => ({ default: { render: () => 
 vi.mock('@/api/client', async original => ({ ...await original<typeof import('@/api/client')>(), getV8Decision: mocks.decision, getV8DecisionDiff: mocks.diff, getFunds: vi.fn() }))
 vi.mock('@/utils/estimate', async original => ({ ...await original<typeof import('@/utils/estimate')>(), fetchEstimates: vi.fn(async () => new Map()), loadCachedEstimates: vi.fn(() => new Map()) }))
 
-const source = readFileSync(new URL('./WatchlistPage.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const source = ['./WatchlistPage.vue', './watchlist/useWatchlistData.ts', './watchlist/useFundPicker.ts']
+  .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n').replace(/\r\n/g, '\n')
 
 describe('自选页 V8 快照契约', () => {
   it('只读 V8 快照与差异，不用 legacy 信号伪装', () => {
@@ -27,7 +28,7 @@ describe('自选页 V8 快照契约', () => {
   })
 
   it('保留本地首屏与逐只渐进写入契约', () => {
-    expect(source).toContain('hydrateLocal()\nonMounted(refresh)')
+    expect(source).toMatch(/hydrateLocal\(\)\s+onMounted\(refresh\)/)
     expect(source).toContain('Promise.allSettled([refreshItems(localItems), watch.load(true)])')
     expect(source).toContain('await Promise.allSettled(items.map(async (item) => {')
     expect(source).toContain('decisions[decision.code] = decision')
@@ -202,4 +203,23 @@ describe('real Watchlist holding journey', () => {
     expect(watch.legacySyncEnabled).toBe(false)
     expect(gist.hasConfig()).toBe(true)
   })
+})
+
+
+it('aborts a cleared fund lookup, removes the spinner and ignores a late response', async () => {
+  let finish!: (r: {items:FundListItem[]; total:number; page:number; page_size:number}) => void
+  vi.mocked(getFunds).mockReturnValueOnce(new Promise(done => { finish = done }))
+  const root = await mount()
+  await click(all(root).find(item => item.props['aria-label'] === '添加基金')!)
+  const input = all(root).find(item => item.tag === 'field')!.props.onInput as (value: string) => void
+  input('示例')
+  await vi.waitFor(() => expect(getFunds).toHaveBeenCalledOnce())
+  const signal = vi.mocked(getFunds).mock.calls[0][1]
+  input('')
+  await settle()
+  expect(signal?.aborted).toBe(true)
+  finish({ items:[{code:'000009',name:'迟到基金',type:'混合型'}], total:1, page:1, page_size:20 })
+  await settle()
+  expect(all(root).some(item => item.props.title === '迟到基金')).toBe(false)
+  expect(all(root).some(item => item.props.class === 'import-loading')).toBe(false)
 })

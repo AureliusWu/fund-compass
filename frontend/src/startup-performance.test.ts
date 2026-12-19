@@ -18,7 +18,7 @@ describe('首屏性能约束', () => {
   })
 
   it('普通打开不强制刷新 GitHub 任务且不主动请求通知权限', () => {
-    const home = source('./pages/HomePage.vue')
+    const home = source('./pages/HomePage.vue') + source('./pages/home/useHome.ts')
 
     expect(home).toContain('refreshHome(false)')
     expect(home).toContain('fetchTaskStatuses(force)')
@@ -26,16 +26,16 @@ describe('首屏性能约束', () => {
   })
 
   it('自选首屏先展示本地数据，不等待云同步、估值和逐只决策', () => {
-    const watchlist = source('./pages/WatchlistPage.vue')
+    const watchlist = source('./pages/WatchlistPage.vue') + source('./pages/watchlist/useWatchlistData.ts')
 
-    expect(watchlist).toContain('hydrateLocal()\nonMounted(refresh)')
+    expect(watchlist).toMatch(/hydrateLocal\(\)\s+onMounted\(refresh\)/)
     expect(watchlist).toContain('Promise.allSettled([refreshItems(localItems), watch.load(true)])')
     expect(watchlist).toContain("const loading = ref(watch.items.length === 0 && watch.hasToken && watch.legacySyncEnabled)")
     expect(watchlist).toContain("const label = estimate.cached ? '缓存估值' : estimate.label")
   })
 
   it('决策结果逐只写入，不再等待最慢基金后统一展示', () => {
-    const watchlist = source('./pages/WatchlistPage.vue')
+    const watchlist = source('./pages/WatchlistPage.vue') + source('./pages/watchlist/useWatchlistData.ts')
 
     expect(watchlist).toContain('await Promise.allSettled(items.map(async (item) => {')
     expect(watchlist).toContain('decisions[decision.code] = decision')

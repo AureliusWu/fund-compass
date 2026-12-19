@@ -1,123 +1,109 @@
-// V4-2 策略回测实验室。增强回测分析：年度收益拆解、滚动指标、DCA 对比、参数灵敏度。
-// 后端提供原始回测曲线（strategy / benchmark），前端做进一步计算与可视化。
-
 import type { BacktestResp, NavPoint } from '@/api/client'
+import { validIsoDate } from './snapshot-age'
 
-// ── 年度收益拆解 ──────────────────────────────────────
+type Point = { date: string; v: number }
+const finite = (n: number | null | undefined) => n != null && Number.isFinite(n) ? n : null
+const usable = (p: Point) => validIsoDate(p.date) && Number.isFinite(p.v) && p.v > 0
+const growth = (start: number, end: number) => finite((end / start - 1) * 100)
+
+// The API starts both accounts at 1. Each returned point is the end of
+// a holding interval, not its beginning. Restore the opening observation
+// only when the response identifies it explicitly.
+export function observedCurve(bt: BacktestResp, key: 'strategy' | 'benchmark'): Point[] {
+  const points = bt[key]?.curve
+  if (!bt.available || !points?.length || points.some((p,i) => !usable(p) || (i > 0 && p.date <= points[i-1].date))) return []
+  return validIsoDate(bt.start) && bt.start < points[0].date ? [{ date:bt.start, v:1 }, ...points] : points
+}
+
 export interface AnnualReturn { year: number; strategy: number | null; benchmark: number | null; excess: number | null }
 export function annualReturns(bt: BacktestResp): AnnualReturn[] {
-  const sc = bt.strategy?.curve
-  const bc = bt.benchmark?.curve
-  if (!sc || sc.length < 2) return []
-
-  const byYear = new Map<number, { sStart: number; sEnd: number; bStart: number; bEnd: number }>()
-  for (let i = 0; i < sc.length; i++) {
-    const yr = parseInt(sc[i].date.slice(0, 4))
-    if (!byYear.has(yr)) {
-      byYear.set(yr, {
-        sStart: sc[i].v, sEnd: sc[i].v,
-        bStart: bc?.[i]?.v ?? sc[i].v, bEnd: bc?.[i]?.v ?? sc[i].v,
-      })
-    }
-    const e = byYear.get(yr)!
-    e.sEnd = sc[i].v
-    if (bc?.[i]) e.bEnd = bc[i].v
+  const strategy = observedCurve(bt, 'strategy')
+  const benchmark = new Map(observedCurve(bt, 'benchmark').map(p => [p.date, p.v]))
+  const periods = new Map<number, { from:Point; to:Point }>()
+  for (let i = 1; i < strategy.length; i++) {
+    const to = strategy[i]
+    const year = Number(to.date.slice(0,4))
+    const from = periods.get(year)?.from ?? strategy[i-1]
+    if (Number(from.date.slice(0,4)) >= year - 1) periods.set(year, { from, to })
   }
+  return [...periods].map(([year, { from, to }]) => {
+    const sr = growth(from.v, to.v)
+    const b0 = benchmark.get(from.date)
+    const b1 = benchmark.get(to.date)
+    const br = b0 != null && b1 != null ? growth(b0,b1) : null
+    return { year, strategy:sr, benchmark:br, excess:sr != null && br != null ? sr - br : null }
+  })
+}
+function annualizedSharpe(returns: number[], frequency: number) {
+  if (returns.length < 2) return null
+  const mean = returns.reduce((sum,r) => sum + r,0) / returns.length
+  const sd = Math.sqrt(returns.reduce((sum,r) => sum + (r - mean) ** 2, 0) / returns.length)
+  return sd > 1e-12 ? finite(mean / sd * Math.sqrt(frequency)) : null
+}
+function monthOf(point: Point) {
+  return Number(point.date.slice(0,4)) * 12 + Number(point.date.slice(5,7))
+}
+function firstOfMonth(curve: Point[]) {
+  return curve.filter((p,i) => !i || monthOf(curve[i-1]) !== monthOf(p))
+}
 
-  const out: AnnualReturn[] = []
-  for (const [yr, v] of byYear) {
-    const sr = v.sStart > 0 ? ((v.sEnd - v.sStart) / v.sStart) * 100 : null
-    const br = v.bStart > 0 ? ((v.bEnd - v.bStart) / v.bStart) * 100 : null
+export interface RollingPoint { date: string; ret: number | null; sharpe: number | null; drawdown: number | null }
+export function rollingMetrics(curve: Point[], windowMonths = 12): RollingPoint[] {
+  if (!Number.isInteger(windowMonths) || windowMonths <= 0 || curve.some((p,i) => !usable(p) || (i > 0 && p.date <= curve[i-1].date))) return []
+  const points = firstOfMonth(curve)
+  const out: RollingPoint[] = []
+  // Twelve monthly returns require thirteen observations. No synthetic
+  // terminal zero or interpolation across a missing month.
+  for (let end = windowMonths; end < points.length; end++) {
+    const start = end - windowMonths
+    if (monthOf(points[end]) - monthOf(points[start]) !== windowMonths) continue
+    const returns = []
+    let peak = points[start].v, dd = 0
+    for (let i = start + 1; i <= end; i++) {
+      const value = points[i].v
+      returns.push(value / points[i-1].v - 1)
+      peak = Math.max(peak, value)
+      dd = Math.max(dd, 1 - value / peak)
+    }
     out.push({
-      year: yr,
-      strategy: sr,
-      benchmark: br,
-      excess: sr != null && br != null ? sr - br : null,
+      date: points[end].date.slice(0,7),
+      ret: finite((Math.pow(points[end].v / points[start].v, 12 / windowMonths) - 1) * 100),
+      sharpe: annualizedSharpe(returns, 12), drawdown: dd,
     })
   }
-  out.sort((a, b) => a.year - b.year)
   return out
 }
 
-// ── 从曲线计算滚动指标（12 个月窗口） ──────────────────
-export interface RollingPoint { date: string; ret: number | null; sharpe: number | null; drawdown: number | null }
-export function rollingMetrics(curve: { date: string; v: number }[], windowMonths = 12): RollingPoint[] {
-  if (curve.length < 22) return []
-
-  // 先算月度收益序列
-  const monthly: { date: string; ret: number }[] = []
-  let prevMonth = ''
-  let monthStartV = curve[0].v
-  for (const p of curve) {
-    const m = p.date.slice(0, 7)
-    if (m !== prevMonth) {
-      if (prevMonth && monthStartV > 0) {
-        monthly.push({ date: prevMonth, ret: (p.v - monthStartV) / monthStartV })
-      }
-      prevMonth = m
-      monthStartV = p.v
-    }
-  }
-  // 最后一个月
-  if (prevMonth && monthStartV > 0) {
-    const last = curve[curve.length - 1].v
-    monthly.push({ date: prevMonth, ret: (last - monthStartV) / monthStartV })
-  }
-
-  if (monthly.length < windowMonths) return []
-
-  const out: RollingPoint[] = []
-  for (let i = windowMonths - 1; i < monthly.length; i++) {
-    const win = monthly.slice(i - windowMonths + 1, i + 1).map((m) => m.ret)
-    const avg = win.reduce((a, b) => a + b, 0) / win.length
-    const std = Math.sqrt(win.reduce((s, r) => s + (r - avg) ** 2, 0) / win.length)
-    const sharpe = std > 0 ? (avg / std) * Math.sqrt(12) : 0
-
-    // 从曲线找窗口内的最大回撤
-    const startIdx = curve.findIndex((p) => p.date.slice(0, 7) === monthly[i - windowMonths + 1].date)
-    const endIdx = curve.findIndex((p) => p.date.slice(0, 7) === monthly[i].date)
-    let peak = 0, dd = 0
-    for (let j = Math.max(0, startIdx); j <= Math.min(curve.length - 1, endIdx); j++) {
-      if (curve[j].v > peak) peak = curve[j].v
-      const d = peak > 0 ? (peak - curve[j].v) / peak : 0
-      if (d > dd) dd = d
-    }
-
-    out.push({ date: monthly[i].date, ret: avg * 12, sharpe, drawdown: dd })
-  }
-  return out
-}
-
-// ── 定投模拟（从回测区间） ──────────────────────────────
 export interface DcaResult { invested: number; units: number; value: number; profit: number; rate: number; periods: number }
-export function simulateDCA(curve: { date: string; v: number }[], monthlyAmount: number): DcaResult {
-  // 每月首个交易日定投
-  const byMonth = new Map<string, number>() // ym → first nav
-  for (const p of curve) {
-    const ym = p.date.slice(0, 7)
-    if (!byMonth.has(ym) && p.v > 0) byMonth.set(ym, p.v)
-  }
+export function dcaTimeline(curve: Point[], monthlyAmount: number): (DcaResult & { date: string })[] {
+  if (!Number.isFinite(monthlyAmount) || monthlyAmount <= 0
+      || curve.some((p,i) => !usable(p) || (i > 0 && p.date <= curve[i-1].date))) return []
+  let units = 0, periods = 0
+  return curve.map((point,i) => {
+    if (!i || monthOf(point) !== monthOf(curve[i-1])) {
+      units += monthlyAmount / point.v
+      periods++
+    }
+    const invested = periods * monthlyAmount
+    const value = units * point.v
+    const profit = value - invested
+    return { date:point.date, invested, units, value, profit, rate:profit / invested * 100, periods }
+  })
+}
 
-  let units = 0, invested = 0
-  for (const [, nav] of byMonth) {
-    units += monthlyAmount / nav
-    invested += monthlyAmount
-  }
-
-  const lastNav = curve[curve.length - 1]?.v ?? 0
-  const value = units * lastNav
-  const profit = value - invested
-  return {
-    invested, units, value, profit,
-    rate: invested > 0 ? (profit / invested) * 100 : 0,
-    periods: byMonth.size,
-  }
+export function simulateDCA(curve: Point[], monthlyAmount: number): DcaResult | null {
+  const values = dcaTimeline(curve, monthlyAmount)
+  if (!values.length) return null
+  const { invested, units, value, profit, rate, periods } = values[values.length - 1]
+  return { invested, units, value, profit, rate, periods }
 }
 
 // ── 参数扫描：不同 MA 周期下的策略表现 ──────────────────
-export interface ParamSweep { period: number; ret: number; sharpe: number; drawdown: number }
+export interface ParamSweep { period: number; ret: number; sharpe: number | null; drawdown: number }
 export function sweepMAPeriod(navHistory: NavPoint[], periods: number[]): ParamSweep[] {
-  if (navHistory.length < Math.max(...periods) + 1) return []
+  if (!periods.length || periods.some(n => !Number.isInteger(n) || n < 1)
+      || navHistory.length < Math.max(...periods) + 1
+      || navHistory.some(row => !Number.isFinite(row.nav) || row.nav <= 0)) return []
 
   const navs = navHistory.map((p) => p.nav)
   const dates = navHistory.map((p) => p.date)
@@ -154,9 +140,7 @@ export function sweepMAPeriod(navHistory: NavPoint[], periods: number[]): ParamS
     for (let i = 1; i < n; i++) {
       if (curve[i - 1].v > 0) dailyRets.push((curve[i].v - curve[i - 1].v) / curve[i - 1].v)
     }
-    const avgR = dailyRets.reduce((a, b) => a + b, 0) / dailyRets.length
-    const stdR = Math.sqrt(dailyRets.reduce((s, r) => s + (r - avgR) ** 2, 0) / dailyRets.length)
-    const sharpe = stdR > 0 ? (avgR / stdR) * Math.sqrt(252) : 0
+    const sharpe = annualizedSharpe(dailyRets, 252)
 
     return { period: ma, ret: totalRet, sharpe, drawdown: maxDD * 100 }
   })
@@ -177,42 +161,27 @@ export interface BacktestSummary {
 }
 
 export function computeSummary(bt: BacktestResp): BacktestSummary {
-  const ann = annualReturns(bt)
-  const best = ann.length ? ann.reduce((a, b) => ((b.strategy ?? -Infinity) > (a.strategy ?? -Infinity) ? b : a)) : null
-  const worst = ann.length ? ann.reduce((a, b) => ((b.strategy ?? Infinity) < (a.strategy ?? Infinity) ? b : a)) : null
-
-  // 从曲线推算年化
-  const sc = bt.strategy?.curve
-  let annRet: number | null = null
-  if (sc && sc.length >= 2) {
-    const years = (new Date(sc[sc.length - 1].date).getTime() - new Date(sc[0].date).getTime()) / (365.25 * 864e5)
-    if (years > 0.2 && sc[0].v > 0) {
-      annRet = (Math.pow(sc[sc.length - 1].v / sc[0].v, 1 / years) - 1) * 100
-    }
-  }
-
-  // 简易夏普
+  const ann = annualReturns(bt).filter(row => row.strategy != null)
+  const best = ann.length ? ann.reduce((a,b) => b.strategy! > a.strategy! ? b : a) : null
+  const worst = ann.length ? ann.reduce((a,b) => b.strategy! < a.strategy! ? b : a) : null
+  const points = firstOfMonth(observedCurve(bt, 'strategy'))
+  let annualRet: number | null = null
   let sharpe: number | null = null
-  if (sc && sc.length > 30) {
-    const dailyRets: number[] = []
-    for (let i = 1; i < sc.length; i++) {
-      if (sc[i - 1].v > 0) dailyRets.push((sc[i].v - sc[i - 1].v) / sc[i - 1].v)
+  if (points.length > 1) {
+    const first = points[0], last = points[points.length-1]
+    const years = (Date.parse(last.date) - Date.parse(first.date)) / (365.25 * 864e5)
+    if (years > .2) annualRet = finite((Math.pow(last.v / first.v, 1 / years) - 1) * 100)
+    if (points.length >= 13 && monthOf(last) - monthOf(first) === points.length - 1) {
+      const returns = points.slice(1).map((p,i) => p.v / points[i].v - 1)
+      sharpe = annualizedSharpe(returns, 12)
     }
-    const avgR = dailyRets.reduce((a, b) => a + b, 0) / dailyRets.length
-    const stdR = Math.sqrt(dailyRets.reduce((s, r) => s + (r - avgR) ** 2, 0) / dailyRets.length)
-    sharpe = stdR > 0 ? (avgR / stdR) * Math.sqrt(252) : null
   }
-
+  const rate = finite(bt.win_rate)
   return {
-    strategyRet: bt.strategy?.total_return ?? null,
-    benchmarkRet: bt.benchmark?.total_return ?? null,
-    excess: bt.outperform ?? null,
-    strategyDD: bt.strategy?.max_drawdown ?? null,
-    benchmarkDD: bt.benchmark?.max_drawdown ?? null,
-    winRate: bt.win_rate ?? null,
-    sharpe,
-    annualRet: annRet,
-    bestYear: best,
-    worstYear: worst,
+    strategyRet: finite(bt.strategy?.total_return), benchmarkRet: finite(bt.benchmark?.total_return),
+    excess: finite(bt.outperform), strategyDD: finite(bt.strategy?.max_drawdown),
+    benchmarkDD: finite(bt.benchmark?.max_drawdown),
+    winRate: rate != null && rate >= 0 && rate <= 100 ? rate : null,
+    sharpe, annualRet, bestYear:best, worstYear:worst,
   }
 }

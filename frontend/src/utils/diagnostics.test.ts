@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NavPoint } from '@/api/client'
-import { alignNavHistories, computeCorrelation, correlationFromNavHistories } from './diagnostics'
+import { alignNavHistories, allocationStress, computeCorrelation, computeStyleBox, correlationFromNavHistories, rebalancePlan } from './diagnostics'
+import { computeAssetClass, REFERENCE_ALLOCATION } from './assetclass'
 
 const getFundDetail = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ getFundDetail }))
@@ -106,5 +107,54 @@ describe('NAV date alignment', () => {
 
     expect(result?.pairs[0].samples).toBe(11)
     expect(getFundDetail).not.toHaveBeenCalled()
+  })
+})
+
+describe('asset diagnostics use explicit denominators', () => {
+  it('does not publish a zero stress return when no assets are covered', () => {
+    const { classes } = computeAssetClass([{type:'商品',value:20}, {type:'混合型',value:80}])
+    const result = allocationStress(classes)
+    expect(result.results).toEqual([])
+    expect(result.note).toContain('混合、商品')
+    expect(allocationStress([]).results).toEqual([])
+  })
+
+  it('reports the covered amount and percentage without treating the remainder as cash', () => {
+    const { classes } = computeAssetClass([
+      {type:'股票型',value:25}, {type:'现金',value:25}, {type:'混合型',value:50},
+    ])
+    const result = allocationStress(classes)
+    expect(result.results[0].pnl).toBeCloseTo(-8.75)
+    expect(result.results[0].pnlPct).toBeCloseTo(-17.5)
+    expect(result.note).toContain('50.0%')
+    expect(result.note).toContain('混合')
+  })
+
+  it('keeps an actual zero for a covered cash position and rejects invalid amounts', () => {
+    const { classes } = computeAssetClass([{type:'现金',value:80}])
+    expect(allocationStress(classes).results[0].pnl).toBe(0)
+    expect(allocationStress(classes).note).toBe('')
+    expect(allocationStress([{...classes[0],value:NaN}]).results).toEqual([])
+  })
+
+  it('combines multiple accounts in the style box without mutating the ledger', () => {
+    const holding = {code:'000001', name:'合成基金', value:20, type:'股票型'}
+    const rows = computeStyleBox([holding, {...holding,value:30}, {...holding,code:'000002',value:50}])
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({code:'000001',value:50,pct:50})
+    expect(holding.value).toBe(20)
+  })
+
+  it('includes zero-weight classes so positive and negative reference gaps sum to zero', () => {
+    const { classes } = computeAssetClass([{type:'权益',value:100}])
+    const rows = rebalancePlan(classes, REFERENCE_ALLOCATION, 100)
+    expect(rows).toHaveLength(6)
+    expect(rows.reduce((a,b) => a+b.delta,0)).toBeCloseTo(0)
+    expect(rows.find(r => r.cls === '固收')).toMatchObject({current:0, target:25, delta:25})
+    expect(rebalancePlan([], REFERENCE_ALLOCATION, 0)).toEqual([])
+  })
+
+  it('returns no dates for an invalid chart limit', () => {
+    expect(alignNavHistories([{code:'a',points:[point('2026-01-01',1)]}],0).dates).toEqual([])
   })
 })

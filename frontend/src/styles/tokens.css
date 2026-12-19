@@ -1,0 +1,86 @@
+:root {
+  --rail-width:218px;
+  --gutter:clamp(24px,2.7vw,44px);
+  --gap:20px;
+  --pad:22px;
+  --radius-sm:8px;
+  --radius:12px;
+  --radius-lg:16px;
+  --font-body:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --font-mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --font-display:var(--font-body);
+  --ease-out:cubic-bezier(.22,.61,.36,1);
+  --primary:#116859;
+  --primary-hover:#075546;
+  --on-brand:#fff;
+  --focus:#4daca2;
+  --teal:#11695a;
+  --teal-deep:#104e43;
+  --teal-light:#74b2a4;
+  --teal-mist:#e4f3ed;
+  --teal-soft:#edf7f3;
+  --gold:#975e0e;
+  --gold-hl:#e9b252;
+  --gold-dim:#e9b25236;
+  --gold-soft:#fff5e0;
+  --ink:#172e2c;
+  --ink-light:#334c49;
+  --ink-muted:#586e6b;
+  --ink-hint:#5d706f;
+  --bg:#f4f7f7;
+  --card-bg:#fff;
+  --card-bg-hover:#f6faf9;
+  --border:#e2e9e7;
+  --border-strong:#c8d6d2;
+  --chip-bg:#f1f5f4;
+  --danger:#c24039;
+  --danger-soft:#fff0ec;
+  --success:#117657;
+  --success-soft:#e5f6ee;
+  --warn:#9a600c;
+  --shadow-sm:0 2px 5px #14393004;
+  --shadow:0 12px 38px #10352d15;
+  --shadow-hover:0 4px 14px #14393012;
+  --text:var(--ink);
+  --text-secondary:var(--ink-light);
+  --text-muted:var(--ink-muted);
+  --text-hint:var(--ink-hint);
+  --bg-soft:var(--chip-bg);
+  --mgr-bg:var(--bg);
+  --ai-box-bg:var(--teal-soft);
+  --ai-box-border:var(--border);
+  --nl-tag-bg:var(--teal-mist);
+  --nl-tag-warn-bg:var(--gold-soft);
+  --paper:var(--card-bg);
+  --rule:var(--border);
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --primary:#1b7564;
+  --primary-hover:#217e6b;
+  --bg:#101a1c;
+  --card-bg:#182628;
+  --card-bg-hover:#1c3132;
+  --teal:#7cdbc0;
+  --teal-deep:#a2ebd6;
+  --teal-light:#57a697;
+  --teal-mist:#21433e;
+  --teal-soft:#1b3533;
+  --ink:#eef5f2;
+  --ink-light:#cbdad5;
+  --ink-muted:#aec2bf;
+  --ink-hint:#98aeab;
+  --chip-bg:#223437;
+  --border:#2b4041;
+  --border-strong:#476061;
+  --gold:#eec073;
+  --gold-soft:#372e22;
+  --danger:#ff8d82;
+  --danger-soft:#442a29;
+  --success:#62d4ab;
+  --success-soft:#1e4036;
+  --warn:#ebbb74;
+}
+@media(max-width:1099px){:root{--rail-width:182px;--gutter:20px;--gap:16px;--pad:18px}}
+@media(max-width:879px){:root{--rail-width:0px;--gutter:16px;--gap:14px}}
+@media(max-width:600px){:root{--pad:16px;--gutter:12px;--gap:12px;--radius-lg:14px}}

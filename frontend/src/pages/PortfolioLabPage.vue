@@ -1,119 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
-import type { PortfolioLabResp } from '@/api/client'
-import { useFundsStore } from '@/stores/funds'
-import { useWatchlistStore } from '@/stores/watchlist'
 import { colorOf, num, pct } from '@/utils/format'
 import Chart from '@/components/Chart.vue'
-import { completePortfolioWeights, holdingMarketValue, valuationCoverage } from '@/utils/portfolioCoverage'
-import { aggregateFundHoldings } from '@/utils/holding-aggregation'
+import EmptyPanel from '@/components/EmptyPanel.vue'
+import { usePortfolioDraft } from './portfolio/usePortfolioDraft'
 
-interface LabItem { code: string; name: string; current: number | null; target: number | null; value: number | null; costComplete: boolean }
-
-const watch = useWatchlistStore()
-const funds = useFundsStore()
-const items = reactive<LabItem[]>([])
-const loading = ref(true)
-const running = ref(false)
-const error = ref('')
-const result = ref<PortfolioLabResp | null>(null)
-const inputsComplete = ref(true)
-const coverage = computed(() => valuationCoverage(items))
-const unpricedItems = computed(() => coverage.value.missing)
-const missingCostItems = computed(() => items.filter((item) => !item.costComplete))
-const portfolioReady = computed(() => inputsComplete.value && coverage.value.complete && missingCostItems.value.length === 0)
-const portfolioValue = computed(() => inputsComplete.value && coverage.value.complete ? coverage.value.pricedValue : null)
-const missingTargetItems = computed(() => items.filter((item) => item.target == null))
-const invalidTargetItems = computed(() => items.filter((item) => (
-  item.target != null && (!Number.isFinite(item.target) || item.target < 0 || item.target > 100)
-)))
-const targetTotal = computed<number | null>(() => {
-  if (missingTargetItems.value.length || invalidTargetItems.value.length) return null
-  let total = 0
-  for (const item of items) {
-    if (item.target == null) return null
-    total += item.target
-  }
-  return Math.round(total * 10000) / 10000
-})
-const targetReady = computed(() => targetTotal.value === 100)
-// The legacy server endpoint is Admin-only. Browser personal analysis remains
-// closed until a restricted Owner endpoint and explicit input confirmation exist.
-const analysisReady = computed(() => false)
-const targetSummary = computed(() => {
-  if (missingTargetItems.value.length) return `目标缺失 ${missingTargetItems.value.length} 项`
-  if (invalidTargetItems.value.length) return `目标无效 ${invalidTargetItems.value.length} 项`
-  return targetTotal.value == null ? '目标未就绪' : `目标 ${targetTotal.value.toFixed(1)}%`
-})
-const targetValidationError = computed(() => {
-  if (missingTargetItems.value.length) {
-    return `目标权重缺失：${missingTargetItems.value.map((item) => item.name).join('、')}。请逐项填写；系统不会自动均分。`
-  }
-  if (invalidTargetItems.value.length) {
-    return `目标权重必须在 0% 到 100% 之间：${invalidTargetItems.value.map((item) => item.name).join('、')}。`
-  }
-  if (targetTotal.value != null && !targetReady.value) {
-    return `目标权重合计 ${targetTotal.value.toFixed(1)}%，必须精确为 100.0%；系统不会自动归一化。`
-  }
-  return ''
-})
-
-function updateTarget(item: LabItem, event: Event) {
-  const raw = (event.target as HTMLInputElement).value.trim()
-  const parsed = raw === '' ? null : Number(raw)
-  item.target = parsed != null && Number.isFinite(parsed) ? parsed : null
-  result.value = null
-  error.value = ''
-}
-
-let disposed = false
-onBeforeUnmount(() => { disposed = true })
-onMounted(async () => {
-  try {
-    await watch.load(true)
-    if (disposed) return
-    const grouped = aggregateFundHoldings(watch.activeHoldings)
-    inputsComplete.value = grouped.complete
-    const loaded = await Promise.all(grouped.funds.map(async (row) => {
-      try {
-        const detail = await funds.detail(row.code)
-        return { ...row, name: detail.name || row.name, value: row.shares == null ? null : row.shares === 0 ? 0 : holdingMarketValue(row.shares, detail.latest_nav) }
-      } catch { return { ...row, value: row.shares === 0 ? 0 : null } }
-    }))
-    if (disposed) return
-    const currentWeights = grouped.complete ? completePortfolioWeights(loaded) : null
-    loaded.forEach((row, index) => items.push({
-      code: row.code, name: row.name, value: row.value,
-      current: currentWeights?.[index] ?? null,
-      target: row.targetWeight,
-      costComplete: row.costComplete,
-    }))
-    if (!grouped.complete) error.value = '本地持仓输入不完整或账户重复，请先修正；未发送私人输入'
-  } catch { if (!disposed) error.value = '本地持仓读取失败；未发送私人输入' }
-  finally { if (!disposed) loading.value = false }
-})
-
-async function run() {
-  result.value = null
-  error.value = '私人组合分析暂未启用：等待受限 Owner 分析接口，本地输入未发送'
-}
-
-const curveOption = computed(() => {
-  const bt = result.value?.backtest
-  if (!bt) return {}
-  return {
-    tooltip: { trigger: 'axis' },
-    legend: { bottom: 0, data: ['月度再平衡', '买入持有', '现金'] },
-    grid: { left: 46, right: 16, top: 20, bottom: 45 },
-    xAxis: { type: 'category', data: bt.strategy.curve.map((row) => row.date), axisLabel: { show: false } },
-    yAxis: { type: 'value', scale: true },
-    series: [
-      { name: '月度再平衡', type: 'line', showSymbol: false, data: bt.strategy.curve.map((row) => row.v) },
-      { name: '买入持有', type: 'line', showSymbol: false, data: bt.benchmark.curve.map((row) => row.v) },
-      { name: '现金', type: 'line', showSymbol: false, data: bt.cash.curve.map((row) => row.v) },
-    ],
-  }
-})
+const {
+  items, loading, running, error, result, coverage, unpricedItems,
+  missingCostItems, portfolioReady, portfolioValue, targetReady, analysisReady, targetSummary, targetValidationError,
+  updateTarget, run, curveOption, changed,
+} = usePortfolioDraft()
 </script>
 
 <template>
@@ -121,7 +16,13 @@ const curveOption = computed(() => {
     <van-nav-bar title="组合实验室" left-arrow @click-left="$router.back()" />
     <div class="page-body lab-page">
       <van-loading v-if="loading" class="center" />
-      <van-empty v-else-if="!items.length" description="持仓基金为空" />
+      <div v-else-if="changed || (error && !items.length)" role="alert" class="coverage-error">
+        {{ error || '本机持仓已变化或读取失败，请核对后重新打开组合实验室。' }}
+      </div>
+      <EmptyPanel v-else-if="!items.length" icon="lab" title="暂无基金持仓"
+        message="在自选中录入持仓后，可在本机核对当前权重、编辑目标草稿。私人组合分析暂未启用。">
+        <button type="button" class="action-btn" @click="$router.push('/watch')">管理自选持仓</button>
+      </EmptyPanel>
       <template v-else>
         <section class="coverage-error" role="status">
           <b>本机组合草稿</b>
@@ -170,7 +71,7 @@ const curveOption = computed(() => {
 
           <section class="result-band">
             <div class="band-head"><b>历史路径</b><span>{{ result.backtest.start }} ~ {{ result.backtest.end }}</span></div>
-            <Chart :option="curveOption" height="250px" />
+            <Chart :option="curveOption" label="组合历史曲线" height="250px" />
             <div class="footline">换手 {{ pct(result.backtest.turnover) }} · 摩擦 {{ result.backtest.friction_cost.toFixed(3) }}%</div>
           </section>
 
@@ -210,52 +111,4 @@ const curveOption = computed(() => {
   </div>
 </template>
 
-<style scoped>
-.lab-page { padding-bottom: 90px; }
-.center { display: block; text-align: center; margin: 80px auto; }
-.weights-band, .result-band { background: var(--card-bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-bottom: 14px; padding: 12px 14px; }
-.band-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.band-head b { color: var(--ink); font-size: 14px; }
-.band-head span { color: var(--text-hint); font-size: 10px; }
-.band-head span.warn, .error { color: var(--danger); }
-.coverage-error { display: flex; flex-direction: column; gap: 4px; margin: 0 14px 14px; padding: 11px 12px; border: 1px solid var(--danger); color: var(--text-secondary); font-size: 11px; line-height: 1.55; }
-.coverage-error b { color: var(--danger); font-size: 13px; }
-.weight-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
-.fund { min-width: 0; }
-.fund b, .fund span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fund b { color: var(--ink); font-size: 13px; }
-.fund span { color: var(--text-hint); font-size: 10px; margin-top: 3px; }
-.target-input-wrap { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.target-input-wrap input { width: 82px; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; color: var(--ink); background: var(--card-bg); font-family: var(--font-mono); font-size: 12px; text-align: right; }
-.target-input-wrap input[aria-invalid="true"] { border-color: var(--danger); }
-.target-input-wrap em { color: var(--text-hint); font-size: 11px; font-style: normal; }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.target-error { margin: 2px 0 10px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; color: var(--text-secondary); background: var(--danger-soft); font-size: 11px; line-height: 1.55; }
-.error { margin-top: 8px; font-size: 11px; }
-.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card-bg); border-bottom: 1px solid var(--border); margin-bottom: 14px; }
-.summary-grid div { padding: 12px 6px; text-align: center; }
-.summary-grid span, .summary-grid b { display: block; }
-.summary-grid span { color: var(--text-hint); font-size: 10px; }
-.summary-grid b { color: var(--ink); font-size: 15px; margin-top: 4px; }
-.footline { color: var(--text-hint); font-size: 10px; text-align: right; }
-.risk-row { display: grid; grid-template-columns: minmax(105px, 1.2fr) 1fr 48px; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
-.risk-row b, .risk-row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.risk-row b { color: var(--ink); font-size: 12px; }
-.risk-row span { color: var(--text-hint); font-size: 10px; }
-.risk-row strong { color: var(--teal); text-align: right; font-size: 12px; }
-.risk-bar { height: 5px; background: var(--border); overflow: hidden; }
-.risk-bar i { display: block; height: 100%; background: var(--teal); }
-.action-row { display: grid; grid-template-columns: 1fr 55px; gap: 3px 10px; padding: 9px 0; border-top: 1px solid var(--border); }
-.risk-change { padding: 8px 0; color: var(--text-muted); font-size: 11px; border-top: 1px solid var(--border); }
-.risk-change b { float: right; }
-.action-row b, .action-row span { display: block; }
-.action-row b { color: var(--ink); font-size: 12px; }
-.action-row span, .action-row small { color: var(--text-hint); font-size: 10px; }
-.action-row strong { text-align: right; font-size: 12px; }
-.action-row small { grid-column: 1 / -1; }
-.stress-row { display: grid; grid-template-columns: 1fr 65px 90px; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 12px; }
-.stress-row span { color: var(--ink); }
-.stress-row b, .stress-row em { text-align: right; }
-.stress-row em { color: var(--text-muted); font-style: normal; }
-@media (max-width: 420px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
-</style>
+<style scoped src="./portfolio/draft.css"></style>
