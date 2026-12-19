@@ -617,15 +617,21 @@ def test_capture_to_packet_nul_text_blob_and_stored_real_zero_roundtrip(name):
         conn.execute("UPDATE fund_detail SET latest_nav=? WHERE code='000001'",(-0.0,))
         conn.commit()
     with s.captured(mutate=mutation) as (source,snapshot):
-        value = snapshot.connection.execute("SELECT latest_nav FROM fund_detail WHERE code='000001'").fetchone()[0]
-        assert type(value) is float and value.hex() == '0x0.0p+0'  # REAL affinity canonicalizes stored zero.
+        # SQLite builds differ in whether REAL storage preserves the sign of
+        # zero. Both capture and replay must match the actual stored bits.
+        lookup = "SELECT latest_nav FROM fund_detail WHERE code='000001'"
+        stored = source.execute(lookup).fetchone()[0]
+        assert type(stored) is float and stored == 0.0
+        value = snapshot.connection.execute(lookup).fetchone()[0]
+        assert type(value) is float and value.hex() == stored.hex()
         packet = s.compile_packet(snapshot)
         target = s.clone(source)
         try:
             assert s.execute_packet(target,packet)['committed']
             actual = target.execute("SELECT name FROM funds WHERE code='000001'").fetchone()[0]
             assert type(actual) is type(name) and actual == name
-            assert target.execute("SELECT latest_nav FROM fund_detail WHERE code='000001'").fetchone()[0].hex() == value.hex()
+            replayed = target.execute(lookup).fetchone()[0]
+            assert type(replayed) is float and replayed.hex() == stored.hex()
         finally:
             target.close()
 
