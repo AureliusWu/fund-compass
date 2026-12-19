@@ -200,7 +200,9 @@ def _assert_overseas_publication_contract() -> None:
     restore = _function(tree, "_read_ops_history")
     assert len(_calls(restore, "artifact_store.restore")) == 1
     _expression(_calls(restore, "artifact_store.restore")[0],
-                'artifact_store.restore(ROOT, identity, observed_at=_clock(_now()))')
+                'artifact_store.restore(ROOT, identity, observed_at=_clock(_now()), check_only=check_only)')
+    _expression(_calls(run, "_read_ops_history")[0],
+                '_read_ops_history(identity, check_only=check_only == "true")')
     assert len(_calls(tree, "_push_once")) == 1
     assert len(_git_commands(tree, "push")) == len(_calls(push_once, "_command")) == 1
     _expression(_git_commands(push_once, "push")[0],
@@ -455,6 +457,17 @@ def test_calibration_workflows_are_candidate_only() -> None:
 def test_private_calibration_is_bounded_and_never_published() -> None:
     source = workflow("calibrate-strategy.yml")
 
+    job = yaml.safe_load(source)["jobs"]["calibrate"]
+    steps = job["steps"]
+    calibration = next(step for step in steps if step.get("id") == "calibration")
+    readiness = steps[steps.index(calibration) - 1]
+    assert readiness["run"] == "python tools/calibrate_strategy.py --wait-for-api"
+    assert readiness["env"] == {"FUND_API_BASE": "${{ secrets.FUND_API_BASE }}"}
+    assert "PRIVATE_READ_TOKEN" not in job.get("env", {})
+    assert readiness["timeout-minutes"] == 4
+    assert "if" not in readiness and "continue-on-error" not in readiness
+    assert "if" not in calibration and "--evaluate-only" in calibration["run"]
+    assert calibration["env"]["PRIVATE_READ_TOKEN"] == "${{ secrets.PRIVATE_READ_TOKEN }}"
     assert "contents: read" in source
     assert "contents: write" not in source
     assert "actions: write" not in source
