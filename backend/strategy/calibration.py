@@ -1,5 +1,7 @@
 """受约束的回测自校准：训练段选参数，留出验证段决定是否可采纳。"""
-from strategy.backtest import backtest
+import math
+
+from strategy.backtest import prepare_backtest, simulate_backtest
 from strategy.registry import DEFAULT_WEIGHTS, active_weights
 
 WEIGHT = DEFAULT_WEIGHTS
@@ -42,26 +44,31 @@ def calibrate(detail: dict, train_ratio: float = 0.7) -> dict:
     train_detail = {**detail, "nav_history": history[:split]}
     validation_detail = {**detail, "nav_history": history[max(0, split - 120):]}
 
+    training = prepare_backtest(train_detail)
     train_rows = []
     for weights in CANDIDATES:
-        result = backtest(train_detail, weights)
+        result = simulate_backtest(training, weights)
+        objective = _objective(result)
         train_rows.append({
             "weights": weights,
-            "objective": _objective(result),
+            # Keep unavailable objectives out of strict JSON as well as selection.
+            "objective": objective if math.isfinite(objective) else None,
             "outperform": result.get("outperform"),
             "max_drawdown": (result.get("strategy") or {}).get("max_drawdown"),
         })
-    best = max(train_rows, key=lambda row: row["objective"])
-    if best["objective"] == float("-inf"):
+    candidates = [row for row in train_rows if row["objective"] is not None]
+    if not candidates:
         return {
             "available": False,
             "accepted": False,
             "reason": "训练区间关键回测指标缺失",
             "train": train_rows,
         }
+    best = max(candidates, key=lambda row: row["objective"])
     current = active_weights()
-    baseline = backtest(validation_detail, current)
-    candidate = backtest(validation_detail, best["weights"])
+    validation = prepare_backtest(validation_detail)
+    baseline = simulate_backtest(validation, current)
+    candidate = simulate_backtest(validation, best["weights"])
     if not baseline.get("available") or not candidate.get("available"):
         return {
             "available": False,

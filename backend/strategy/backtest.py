@@ -6,9 +6,10 @@
 - 默认计申赎费、滑点、现金收益和最短持有期，并同时返回无摩擦结果。
 """
 import datetime as dt
+from dataclasses import dataclass
 
 from strategy.registry import DEFAULT_WEIGHTS, active_weights
-from strategy.timing import timing_signal
+from strategy.timing import HISTORICAL_SIGNAL_WINDOW, timing_signal
 
 WEIGHT = DEFAULT_WEIGHTS
 DEFAULT_ASSUMPTIONS = {
@@ -29,44 +30,82 @@ def _max_drawdown(curve):
     return round(mdd * 100, 2)
 
 
+@dataclass(frozen=True, slots=True)
+class MonthlyPeriod:
+    start: str
+    end: str
+    signal: str
+    fund_return: float
+    days: int
+
+
+@dataclass(frozen=True, slots=True)
+class BacktestPlan:
+    history_size: int
+    periods: tuple[MonthlyPeriod, ...] = ()
+    end: str | None = None
+    reason: str | None = None
+
+
+def prepare_backtest(detail: dict) -> BacktestPlan:
+    """Calculate the historical evidence once within one data partition.
+
+    The simulation intentionally uses the existing unit NAV projection.
+    No current valuation, later observation, position or candidate weight
+    participates in forming a signal.
+    """
+    history = detail.get("nav_history") or []
+    navs = [{"date": h["date"], "nav": h["nav"]} for h in history if h.get("nav")]
+    if len(navs) < 150:
+        return BacktestPlan(len(history), reason="净值历史不足，无法回测")
+
+    seen, points = set(), []
+    for i, row in enumerate(navs):
+        month = row["date"][:7]
+        if month not in seen:
+            seen.add(month)
+            if i >= 120:
+                points.append(i)
+    if len(points) < 6:
+        return BacktestPlan(len(history), reason="可回测区间不足")
+
+    periods = []
+    metadata = {key: detail.get(key) for key in ("code", "type", "name")}
+    for i, j in zip(points, points[1:]):
+        first = max(0, i + 1 - HISTORICAL_SIGNAL_WINDOW)
+        signal = timing_signal(
+            {**metadata, "nav_history": navs[first:i + 1]},
+            use_current_index_valuation=False,
+        )
+        start, end = navs[i]["date"], navs[j]["date"]
+        days = (dt.date.fromisoformat(end[:10]) - dt.date.fromisoformat(start[:10])).days
+        periods.append(MonthlyPeriod(
+            start, end, signal["signal"], navs[j]["nav"] / navs[i]["nav"] - 1, max(1, days),
+        ))
+    return BacktestPlan(len(history), tuple(periods), navs[-1]["date"])
+
+
 def backtest(detail, weights=None, assumptions=None, include_stress=False):
     weights = weights or active_weights()
+    return simulate_backtest(prepare_backtest(detail), weights, assumptions, include_stress)
+
+
+def simulate_backtest(plan: BacktestPlan, weights, assumptions=None, include_stress=False):
+    """Run a fresh account for each candidate or cost scenario."""
+    if plan.reason:
+        return {"available": False, "reason": plan.reason}
     assumptions = {**DEFAULT_ASSUMPTIONS, **(assumptions or {})}
-    navs = [(h["date"], h["nav"]) for h in (detail.get("nav_history") or []) if h.get("nav")]
-    if len(navs) < 150:
-        return {"available": False, "reason": "净值历史不足，无法回测"}
-
-    # 月度调仓点（每月首个交易日），且需累计 ≥120 个点
-    seen, month_idx = set(), []
-    for i, (d, _) in enumerate(navs):
-        ym = d[:7]
-        if ym not in seen:
-            seen.add(ym)
-            month_idx.append(i)
-    pts = [i for i in month_idx if i >= 120]
-    if len(pts) < 6:
-        return {"available": False, "reason": "可回测区间不足"}
-
     strat, gross, bench = 1.0, 1.0, 1.0
     strat_curve, gross_curve, bench_curve, actions = [], [], [], []
     previous_weight = 0.0
     months_since_change = assumptions["min_hold_months"]
-    for k in range(len(pts) - 1):
-        i, j = pts[k], pts[k + 1]
-        # 当前 PE/PB 不是历史时点数据；回测只能使用截至该时点的净值代理。
-        sig = timing_signal({
-            "code": detail.get("code"),
-            "type": detail.get("type"),
-            "name": detail.get("name"),
-            "nav_history": [{"date": d, "nav": n} for d, n in navs[:i + 1]],
-        }, use_current_index_valuation=False)
-        target_weight = weights.get(sig["signal"], 0.5)
+    for period in plan.periods:
+        target_weight = weights.get(period.signal, 0.5)
         if target_weight < previous_weight and months_since_change < assumptions["min_hold_months"]:
             w = previous_weight
         else:
             w = target_weight
-        ret = navs[j][1] / navs[i][1] - 1
-        days = max(1, (dt.date.fromisoformat(navs[j][0][:10]) - dt.date.fromisoformat(navs[i][0][:10])).days)
+        ret, days = period.fund_return, period.days
         cash_ret = (1 + assumptions["annual_cash_yield"]) ** (days / 365) - 1
         buy_turnover = max(0.0, w - previous_weight)
         sell_turnover = max(0.0, previous_weight - w)
@@ -78,12 +117,12 @@ def backtest(detail, weights=None, assumptions=None, include_stress=False):
         strat *= 1 + w * ret + (1 - w) * cash_ret - friction
         gross *= 1 + w * ret + (1 - w) * cash_ret
         bench *= 1 + ret
-        strat_curve.append({"date": navs[j][0], "v": round(strat, 4)})
-        gross_curve.append({"date": navs[j][0], "v": round(gross, 4)})
-        bench_curve.append({"date": navs[j][0], "v": round(bench, 4)})
+        strat_curve.append({"date": period.end, "v": round(strat, 4)})
+        gross_curve.append({"date": period.end, "v": round(gross, 4)})
+        bench_curve.append({"date": period.end, "v": round(bench, 4)})
         actions.append({
-            "date": navs[i][0],
-            "signal": sig["signal"],
+            "date": period.start,
+            "signal": period.signal,
             "weight": w,
             "target_weight": target_weight,
             "turnover": round(abs(w - previous_weight), 3),
@@ -101,7 +140,7 @@ def backtest(detail, weights=None, assumptions=None, include_stress=False):
     wins = sum(1 for a, b in zip(strat_curve, bench_curve) if a["v"] >= b["v"])
     result = {
         "available": True,
-        "start": navs[pts[0]][0], "end": navs[-1][0], "rebalances": len(pts) - 1,
+        "start": plan.periods[0].start, "end": plan.end, "rebalances": len(plan.periods),
         "strategy": {"total_return": strat_ret, "max_drawdown": _max_drawdown(strat_curve), "curve": strat_curve},
         "strategy_gross": {
             "total_return": gross_ret,
@@ -123,7 +162,7 @@ def backtest(detail, weights=None, assumptions=None, include_stress=False):
             "sell_fee": assumptions["sell_fee"] * 2,
             "slippage": max(assumptions["slippage"] * 2, 0.0005),
         }
-        stressed = backtest(detail, weights, high_cost, include_stress=False)
+        stressed = simulate_backtest(plan, weights, high_cost)
         result["stress"] = {
             "high_cost_return": (stressed.get("strategy") or {}).get("total_return"),
             "high_cost_outperform": stressed.get("outperform"),
