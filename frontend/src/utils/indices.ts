@@ -70,7 +70,7 @@ function saveCache(cache: Map<string, CachedQuote>) {
 }
 
 function cacheState(row: CachedQuote | undefined, now: number): IndexQuoteStatus {
-  if (!row) return 'unavailable'
+  if (!row || row.cachedAt > now) return 'unavailable'
   return now - row.cachedAt <= INDEX_CACHE_MAX_AGE_MS ? 'cached' : 'stale'
 }
 
@@ -113,11 +113,11 @@ export async function getIndices(): Promise<IndexQuote[]> {
   recordSource('tencent', '腾讯行情', tencentOk)
   recordSource('eastmoney', '东方财富', isFresh(quotes.get('AU9999')))
 
-  let receivedFresh = false
+  let changed = false
   const out = CONFIG.map((cfg): IndexQuote => {
     const got = quotes.get(cfg.code)
     if (isFresh(got)) {
-      receivedFresh = true
+      changed = true
       const row: CachedQuote = {
         name: cfg.name,
         price: got.price,
@@ -129,6 +129,9 @@ export async function getIndices(): Promise<IndexQuote[]> {
       return { ...row, status: 'fresh' }
     }
     if (got?.status === 'stale') {
+      // A rejected upstream quote also retires the corresponding local
+      // fallback, so an offline refresh cannot resurrect its price.
+      if (cache.delete(cfg.name)) changed = true
       return {
         name: cfg.name,
         price: null,
@@ -140,7 +143,7 @@ export async function getIndices(): Promise<IndexQuote[]> {
     return fromCache(cfg.name, cache.get(cfg.name), now)
   })
 
-  if (receivedFresh) saveCache(cache)
+  if (changed) saveCache(cache)
   return out
 }
 

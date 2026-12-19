@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && node tools/verify-pwa-build.mjs",
     "preview": "vite preview",
-    "type-check": "vue-tsc --noEmit",
+    "type-check": "vue-tsc --noEmit && tsc -p tsconfig.node.json",
     "test": "vitest run"
   },
   "dependencies": {

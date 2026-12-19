@@ -13,6 +13,14 @@ from strategy.index_valuation import lookup as _index_lookup
 from strategy.index_valuation import unavailable_reason as _index_unavailable_reason
 
 
+VALUATION_WINDOW = 504
+SENTIMENT_WINDOW = 250
+TREND_WINDOW = 120
+# The historical simulator projects unit NAV only. These are the maximum
+# lookbacks of the three layers when no current index valuations are used.
+HISTORICAL_SIGNAL_WINDOW = max(VALUATION_WINDOW, SENTIMENT_WINDOW, TREND_WINDOW)
+
+
 def _navs(nav_history, n=None):
     vs = [h["nav"] for h in (nav_history or []) if h.get("nav")]
     return vs[-n:] if n else vs
@@ -57,7 +65,7 @@ def _rsi(vals, period=14):
     return round(100 - 100 / (1 + rs), 1)
 
 
-def valuation_layer(nav_history, window=504, fund_code=None, *, use_current_index_valuation=True):
+def valuation_layer(nav_history, window=VALUATION_WINDOW, fund_code=None, *, use_current_index_valuation=True):
     """估值层：优先用真实指数 PE/PB 分位，无数据时回退到去趋势净值分位。
 
     若 fund_code 能在 fund_index_map.json 中找到对应指数且该指数有 PE 分位数据，
@@ -126,7 +134,7 @@ def valuation_layer(nav_history, window=504, fund_code=None, *, use_current_inde
 def trend_layer(nav_history):
     vals = _series(nav_history)  # 分红复权，避免分红假跌
     cur = vals[-1] if vals else None
-    ma20, ma60, ma120 = _ma(vals, 20), _ma(vals, 60), _ma(vals, 120)
+    ma20, ma60, ma120 = _ma(vals, 20), _ma(vals, 60), _ma(vals, TREND_WINDOW)
     if None in (cur, ma20, ma60, ma120):
         return {"label": "数据不足", "value": 0,
                 "current": cur, "ma20": ma20, "ma60": ma60, "ma120": ma120}
@@ -143,7 +151,7 @@ def trend_layer(nav_history):
 
 
 def sentiment_layer(nav_history):
-    rsi = _rsi(_series(nav_history, 250))  # 分红复权，避免分红假超卖
+    rsi = _rsi(_series(nav_history, SENTIMENT_WINDOW))  # 分红复权，避免分红假超卖
     if rsi is None:
         return {"label": "数据不足", "value": 0, "rsi": None}
     if rsi < 30:

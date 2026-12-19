@@ -30,6 +30,14 @@ describe('page presentation contracts', () => {
     expect(WATCH_SECTIONS).toEqual(['今日决策摘要', '盘中估值'])
   })
 
+  it('rejects a source clock over five minutes ahead and invalid calendar dates', () => {
+    const now = Date.parse('2026-07-10T06:30:00Z')
+    expect(freshnessFromTime('2026-07-10T06:35:00Z', now)).toBe('fresh')
+    expect(freshnessFromTime('2026-07-10T06:35:01Z', now)).toBe('expired')
+    expect(marketDataFreshness('2026-06-31T06:30:00Z', Date.parse('2026-07-01T06:30:00Z'))).toBe('expired')
+    expect(sourceFreshness({ id:'x', label:'x', ok:true, lastCheck:now + 360_000, failures:0, consecutive:0 }, now)).toBe('expired')
+  })
+
   it('combines market and watch temperatures only once with the agreed weights', () => {
     expect(combineTemperature(60, 58)).toBe(59)
     expect(combineTemperature(60, null)).toBe(60)

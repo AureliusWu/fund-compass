@@ -14,6 +14,11 @@ describe('toCSV', () => {
     expect(csv).toBe('代码,名称,备注\n510300,"沪深300,增强""测试""","第一行\n第二行"')
   })
 
+  it('protects formula-like labels and preserves numeric signs, percentages and zeroes', () => {
+    expect(toCSV([{ name:'  =1+1', account:'@text', amount:'-42.25', rate:'+1.25%', value:0 }]))
+      .toBe("name,account,amount,rate,value\n'  =1+1,'@text,-42.25,+1.25%,0")
+  })
+
   it('keeps overseas audit states distinct in exported rows', () => {
     const rows = overseasAccuracyRows({
       updated_at: '2026-07-10', summary: {}, records: [{

@@ -1,0 +1,26 @@
+header, .task-band a { display:flex; align-items:center; gap:6px }
+header { justify-content:space-between }
+header h2 { font-size:19px; margin:0 }
+.notice { padding:12px 16px; color:var(--warn); background:var(--gold-soft); font-size:14px; border-radius:10px; margin-top:10px }
+.systems { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--gap) }
+.status-band>div,.task-band>div { display:grid; gap:6px 14px; align-items:center; padding:13px var(--pad); font-size:14px }
+.status-band>div { grid-template-columns:90px minmax(0,1fr) }
+.status-band>div+div,.task-band>div+div { border-top:1px solid var(--border) }
+.status-band span,em,small { color:var(--text-muted) }
+b,em { overflow-wrap:anywhere; font-weight:500 }
+em,small { display:block; font-weight:400; font-size:12px; font-style:normal }
+.status-band em{grid-column:2}
+.bad { color:var(--danger) }.warn-text { color:var(--gold) }
+.task-band>div { grid-template-columns:10px minmax(0,1fr) 25% 23% 50px }
+.task-band i { width:8px; height:8px; border-radius:50%; background:var(--gold) }
+.task-band i.ok { background:var(--success) }
+.task-band i.neutral { background:var(--text-hint) }
+.task-band i.failed { background:var(--danger) }
+.task-band a { min-height:36px }
+@media(max-width:750px){
+ .systems{grid-template-columns:minmax(0,1fr);gap:0}
+ .task-band>div{grid-template-columns:8px minmax(0,1fr) auto;column-gap:10px}
+ .task-band b{grid-column:2}
+ .task-band em{grid-column:2}
+ .task-band a{grid-row:1/4;grid-column:3}
+}

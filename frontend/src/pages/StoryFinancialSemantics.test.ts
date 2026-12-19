@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/watchlist', () => ({
-  useWatchlistStore: () => ({ load: mocks.load, activeHoldings: mocks.activeHoldings }),
+  useWatchlistStore: () => ({ authorityState:'legacy', localStorageError:false, load: mocks.load, activeHoldings: mocks.activeHoldings }),
 }))
 vi.mock('@/stores/funds', () => ({
   useFundsStore: () => ({ detail: mocks.detail, signal: mocks.signal, score: mocks.score }),
@@ -432,7 +432,7 @@ describe('mounted Story page financial semantics', () => {
   it('does not turn pure watch records into zero-valued positions or request their NAVs', async () => {
     mocks.activeHoldings.push({ code: '000001', name: '仅关注', shares: null, cost: null, position_kind: 'watch' })
     const root = await mount(StoryPage)
-    expect(all(root).some(node => String(node.props.description || '').includes('仅关注基金不计入持仓金额和排行'))).toBe(true)
+    expect(text(root)).toContain('仅关注基金不计入持仓金额和排行')
     expect(all(root).some(node => node.props.class === 'sc-ov')).toBe(false)
     expect(mocks.fetchEstimates).not.toHaveBeenCalled()
     expect(mocks.detail).not.toHaveBeenCalled()
@@ -442,7 +442,7 @@ describe('mounted Story page financial semantics', () => {
   it('retains a zero-share holding record without inventing a positive position or zero portfolio', async () => {
     mocks.activeHoldings.push({ code: '000001', name: '零份记录', shares: 0, cost: 0, position_kind: 'holding' })
     const root = await mount(StoryPage)
-    expect(all(root).some(node => String(node.props.description || '').includes('1 条 0 份持仓记录'))).toBe(true)
+    expect(text(root)).toContain('1 条 0 份持仓记录')
     expect(all(root).some(node => node.props.class === 'sc-ov')).toBe(false)
     expect(mocks.fetchEstimates).not.toHaveBeenCalled()
     expect(mocks.activeHoldings[0]).toMatchObject({ shares: 0, cost: 0, position_kind: 'holding' })

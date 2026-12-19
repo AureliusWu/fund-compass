@@ -1,0 +1,137 @@
+.asset-top { display:flex; align-items:center; justify-content:space-between; max-width:1056px; margin:0 auto var(--gap) }
+.asset-top h2 { font-size:20px; margin:0 }
+.asset-top .section-link:disabled{color:var(--text-hint)}
+.manual-head>span { color:var(--ink); font-size:16px; font-weight:600 }
+.assets-page .manual-actions :deep(.van-button) { min-height:35px; padding-inline:13px }
+.manual-card .class-ref + .manual-row { margin-top:12px }
+.assets-page .manual-row { font-size:14px }
+.assets-page .manual-value { font-weight:600; overflow-wrap:anywhere }
+.assets-page .hero .big,.assets-page .vv,.assets-page .vg { overflow-wrap:anywhere }
+.assets-page .dim-head { gap:8px; flex-wrap:wrap; margin-bottom:12px }
+.assets-page .dim-head .sec-t { font-size:16px }
+.assets-page .class-ref { font-size:13px; line-height:1.65; margin-top:10px; color:var(--text-muted) }
+
+.act-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.act-row .lt-btn { flex: 1; margin-bottom: 0; }
+.hero { background:linear-gradient(118deg,var(--teal-soft),var(--card-bg)); position: relative; overflow: hidden; padding: 0; }
+.hero-inner { padding:var(--pad) var(--pad) 10px; }
+.hero .k { font-size: 12px; color: var(--text-muted); }
+.hero .big { font-size: clamp(30px,3.5vw,44px); font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0 10px; color: var(--text); }
+.priced-subtotal { color: var(--text-muted); font-size: 12px; margin: -6px 0 8px; }
+.hero-ridge { display: block; width: 100%; height: 28px; }
+.hero-row { padding-bottom: 4px; }
+.hero-row { display: flex; justify-content: space-between; align-items: flex-end; }
+.kk { font-size: 12px; color: var(--text-muted); display: block; }
+.vv { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vv em { font-style: normal; font-size: 12px; margin-left: 4px; }
+.coverage-mini { display: block; color: var(--text-hint); font-size: 12px; margin-top: 2px; }
+.dim-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.sec-t { font-size: 16px; color: var(--text); font-weight: 600; }
+.acc-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.acc-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.acc-share { font-size: 12px; color: var(--teal); }
+.acc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vg { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.vg em { font-style: normal; font-size: 12px; margin-left: 3px; }
+.tip { font-size: 12px; color: var(--text-hint); line-height: 1.6; padding: 0 4px; }
+.nav-disabled { cursor: not-allowed; opacity: 0.35; }
+.valuation-warning { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--danger) 7%, var(--card-bg)); color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.valuation-warning b { color: var(--danger); font-size: 12px; }
+.coverage-placeholder { padding: 28px 12px; color: var(--text-hint); font-size: 12px; line-height: 1.6; text-align: center; }
+.coverage-warning { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--danger); color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.manual-card .manual-head { margin-top: 0; }
+/* ── 归因 ── */
+.atr-row { display: flex; align-items: center; font-size: 12px; margin: 7px 0; }
+.atr-nm { width: 72px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atr-nm em { font-style: normal; font-size: 12px; color: var(--text-hint); margin-left: 4px; }
+.atr-w { width: 40px; text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.atr-d { width: 100px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.atr-note { font-size: 13px; color: var(--text-muted); margin-top: 9px; line-height:1.7; }
+.period-range { font-size: 12px; color: var(--text-hint); }
+.period-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.period-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.period-v em { font-style: normal; font-size: 12px; margin-left: 4px; }
+.period-small { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.period-sub { font-size: 12px; color: var(--text-muted); margin: 10px 0 4px; }
+.period-best { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+.period-best b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.conc { display: flex; gap: 16px; }
+.conc div { text-align: center; }
+.conc div span { display: block; font-size: 12px; color: var(--text-muted); }
+.conc div b { font-size: 18px; color: var(--text); }
+.conc-warn { font-size: 12px; color: var(--warn); margin-top: 6px; }
+/* ── 快照 ── */
+.snap-hint { font-size: 12px; color: var(--text-hint); text-align: center; margin-top: 6px; line-height: 1.5; }
+.snap-actions { display: flex; gap: 6px; }
+.period-tools { display: flex; align-items: center; gap: 6px; }
+/* ── V3-13 大类资产 ── */
+.class-bars { margin-top: 10px; }
+.class-bar { display: flex; align-items: center; margin: 6px 0; font-size: 12px; }
+.cb-lbl { width: 36px; color: var(--text-secondary); }
+.cb-pct { width: 42px; text-align: right; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.class-ref { font-size: 13px; color: var(--text-muted); margin-top: 9px; line-height:1.7; }
+.class-tip { font-size: 12px; color: var(--warn); margin-top: 4px; }
+.manual-head { display: flex; gap:12px; flex-wrap:wrap; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+.manual-actions { display:flex; flex-wrap:wrap; gap:8px }
+.manual-icon-button { width:36px;height:36px; border:0; background: transparent; padding: 6px; cursor: pointer; }
+.manual-icon-button:disabled { opacity: .4; cursor: not-allowed; }
+.manual-icon-button:focus-visible, .history-paging button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.history-ledger { margin-top: 12px; font-size: 12px; line-height: 1.7; color: var(--text-secondary); overflow-wrap: anywhere; }
+.history-ledger details { border-top: 1px solid var(--border); padding: 8px 0; }
+.history-ledger summary { cursor: pointer; color: var(--text); }
+.history-ledger p { margin: 6px 0; }
+.history-ledger ul { padding-left: 18px; }
+.history-paging { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.history-paging button { border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; background: var(--card-bg); color: var(--text); }
+.history-paging button:disabled { opacity: .4; }
+.manual-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12px; }
+.manual-name { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.manual-name em { font-style: normal; color: var(--text-hint); font-size: 12px; margin-left: 4px; }
+.manual-value { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.manual-chips { display: flex; gap: 8px; padding: 8px 16px 4px; }
+.manual-chips .chip { font-size: 12px; color: var(--text-secondary); background: var(--chip-bg); border-radius: 12px; padding:7px 14px; }
+.manual-chips .chip.on { color: #fff; background: var(--teal); }
+/* ── V4-3 组合诊断 ── */
+.diag-err { font-size: 12px; color: #C44536; margin-top: 6px; }
+.diag-sub { font-size: 14px; font-weight: 600; color: var(--text); margin: 16px 0 8px; }
+.diag-note { font-size: 12px; color: var(--text-hint); margin-top: 4px; }
+.style-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.style-box { min-width:0; background: var(--chip-bg); border-radius: 8px; padding: 8px; text-align: center; }
+.sb-name { display: block; font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-style { display: block; font-size: 12px; color: var(--text-muted); }
+.sb-pct { display: block; font-size: 14px; font-weight: 700; color: var(--teal); }
+.stress-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.st-card { min-width:0; overflow-wrap:anywhere; background: var(--chip-bg); border-radius: 8px; padding: 8px; text-align: center; }
+.st-name { font-size: 12px; font-weight: 600; color: var(--text); }
+.st-desc { font-size: 12px; color: var(--text-hint); margin: 2px 0; }
+.st-pnl { font-size: 15px; font-weight: 700; }
+.st-pct { font-size: 12px; font-weight: 600; }
+.rb-row { font-size: 12px; display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.rb-cls { width: 36px; font-weight: 600; color: var(--text); }
+.rb-cur, .rb-tgt { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.rb-arr { color: var(--text-hint); }
+.rb-act { width: 32px; font-weight: 600; }
+.rb-detail { flex: 1; min-width: 140px; color: var(--text-muted); }
+.corr-pairs { display: flex; flex-direction: column; gap: 4px; }
+.corr-pair { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cp-names { width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.cp-val { width: 32px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-unknown { flex: 1; color: var(--text-hint); font-size: 12px; text-align: right; }
+.corr-note { font-size: 12px; color: var(--warn); margin-top: 4px; }
+
+@media(max-width:600px){
+ .asset-top h2{font-size:18px}
+ .assets-page .manual-actions :deep(.van-button){padding-inline:11px}
+ .assets-page .acc-grid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+ .assets-page .manual-row{gap:4px}
+ .assets-page .hero-row{gap:10px;align-items:flex-start}
+ .assets-page .class-ref{font-size:12px}
+ .assets-page .manual-card .manual-head{align-items:flex-start}
+}
+
+@media(max-width:460px){
+ .assets-page .diagnose { min-height:40px; height:auto; padding-block:7px; line-height:1.4 }
+ .assets-page .stress-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .assets-page .style-box { padding-inline:5px }
+ .assets-page .sb-name { white-space:normal; overflow-wrap:anywhere }
+}

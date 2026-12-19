@@ -1,0 +1,28 @@
+.login-status { display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between; align-items:center; font-size:14px; color:var(--text-muted) }
+.outcomes-page { padding-bottom: 18px; }
+.center { display: block; text-align: center; margin: 80px auto; }
+.overview { border-radius:var(--radius); overflow:hidden; display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); background: var(--card-bg); }
+.overview div { padding: 16px 8px; text-align: center; }
+.overview b { display: block; color: var(--ink); font-size: 22px; }
+.overview span { color: var(--text-muted); font-size: 12px; }
+.control-band { margin-top: 12px; background: var(--card-bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.horizons { display: flex; gap: 8px; padding: 10px 14px; }
+.horizons button { border: 1px solid var(--border); background: transparent; color: var(--text-muted); padding: 5px 12px; border-radius: 4px; }
+.horizons button.on { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+.result-list { background: var(--card-bg); }
+.result-row { display: grid; grid-template-columns: minmax(100px, 1.5fr) repeat(4, minmax(66px, 1fr)); gap: 8px; padding: 13px 14px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.result-name b, .metric b { display: block; font-size: 13px; color: var(--ink); }
+.result-name span, .metric span { display: block; color: var(--text-hint); font-size: 12px; margin-bottom: 3px; }
+.metric { text-align: right; min-width: 66px; }
+.method-note { padding: 12px 14px; color: var(--text-hint); font-size: 12px; line-height: 1.6; }
+.portfolio-outcomes { margin-top: 8px; background: var(--card-bg); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.po-head, .po-row { display: flex; flex-wrap:wrap; overflow-wrap:anywhere; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.po-head b, .po-row b { color: var(--ink); font-size: 12px; }
+.po-head span, .po-row span { display: block; color: var(--text-hint); font-size: 12px; }
+.po-row > div:not(:first-child) { text-align: right; }
+.po-empty { padding: 18px 14px; color: var(--text-hint); font-size: 12px; text-align: center; }
+@media (max-width: 520px) {
+  .result-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap:12px }
+  .result-name { grid-column:1/-1 }
+  .metric { text-align:left; min-width:0; overflow-wrap:anywhere }
+}

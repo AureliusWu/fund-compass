@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accuracyFreshness, loadOverseasAccuracy, type AccuracyReport } from '@/utils/overseasAccuracy'
 
+const emit = defineEmits<{ loaded: [report: AccuracyReport | null] }>()
 const report = ref<AccuracyReport | null>(null)
 const now = ref(Date.now())
 const request = new AbortController()
@@ -16,6 +17,7 @@ onMounted(() => {
   void loadOverseasAccuracy(false, { signal: request.signal }).then(value => {
     if (!request.signal.aborted) {
       report.value = value
+      emit('loaded', value)
       refreshClock()
     }
   })
@@ -83,16 +85,16 @@ const value = (n: number | null, suffix = '%') => n == null ? '--' : `${n.toFixe
 .accuracy-row { padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .accuracy-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .accuracy-head b { display: block; color: var(--ink); font-size: 14px; }
-.accuracy-head span { display: block; color: var(--teal); font-size: 11px; margin-top: 3px; }
+.accuracy-head span { display: block; color: var(--teal); font-size: 12px; margin-top: 3px; }
 .accuracy-head span.accuracy-expired { color: var(--warn); }
-.accuracy-time { margin-top: 7px; color: var(--text-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-.accuracy-head em { color: var(--text-hint); font-size: 11px; font-style: normal; }
+.accuracy-time { margin-top: 7px; color: var(--text-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.accuracy-head em { color: var(--text-hint); font-size: 12px; font-style: normal; }
 .accuracy-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .accuracy-metrics div { border-left: 2px solid var(--border); padding-left: 8px; }
 .accuracy-metrics span, .accuracy-metrics b { display: block; }
-.accuracy-metrics span { color: var(--text-hint); font-size: 10px; }
+.accuracy-metrics span { color: var(--text-hint); font-size: 12px; }
 .accuracy-metrics b { color: var(--ink); font-size: 13px; margin-top: 3px; }
-.anomaly { margin-top: 10px; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
-.trend-row { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 10px; color: var(--text-muted); font-size: 11px; }
-.quality-row { margin-top: 7px; color: var(--warn); font-size: 11px; }
+.anomaly { margin-top: 10px; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.trend-row { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 10px; color: var(--text-muted); font-size: 12px; }
+.quality-row { margin-top: 7px; color: var(--warn); font-size: 12px; }
 </style>

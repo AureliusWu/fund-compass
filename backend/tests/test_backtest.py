@@ -57,3 +57,46 @@ def test_max_drawdown_monotonic_up_is_zero():
 def test_max_drawdown_detects_dip():
     # 1.0 → 1.2 → 0.9：从峰值 1.2 回撤到 0.9 = -25%
     assert _max_drawdown([{"v": 1.0}, {"v": 1.2}, {"v": 0.9}]) == -25.0
+
+
+def test_reuses_monthly_evidence_without_looking_ahead(make_navs, monkeypatch):
+    from importlib import import_module
+
+    from strategy.timing import timing_signal
+
+    history = make_navs(n=1080)
+    calls = []
+
+    def record(detail, *, use_current_index_valuation):
+        assert use_current_index_valuation is False
+        date = detail["nav_history"][-1]["date"]
+        calls.append(date)
+        # Full, untruncated historical input serves as the reference.
+        full = [{"date": h["date"], "nav": h["nav"]} for h in history if h["date"] <= date]
+        reference = timing_signal({"nav_history": full}, use_current_index_valuation=False)
+        current = timing_signal(detail, use_current_index_valuation=False)
+        assert current == reference
+        return current
+
+    monkeypatch.setattr(import_module("strategy.backtest"), "timing_signal", record)
+    result = backtest({"nav_history": history}, include_stress=True)
+    assert result["available"] and result["stress"]
+    assert len(calls) == result["rebalances"] == len(set(calls))
+    assert calls[-12:] == [row["date"] for row in result["actions"]]
+    assert all(date < point["date"] for date, point in zip(calls, result["strategy"]["curve"]))
+
+
+def test_prepared_runs_preserve_costs_without_mutating_inputs(make_navs):
+    from strategy.backtest import prepare_backtest, simulate_backtest
+
+    history = make_navs(n=920, r=-0.0002)
+    detail = {"nav_history": history}
+    plan = prepare_backtest(detail)
+    weights = {"买入": 0.95, "持有": 0.55, "减仓": 0.15, "定投": 0.65}
+    assumptions = {"min_hold_months": 3, "buy_fee": 0.002}
+    first = simulate_backtest(plan, weights, assumptions)
+    simulate_backtest(plan, {"减仓": 0.9}, {"buy_fee": 0.01}, include_stress=True)
+    assert first == simulate_backtest(plan, weights, assumptions)
+    assert first == backtest(detail, weights, assumptions)
+    assert assumptions == {"min_hold_months": 3, "buy_fee": 0.002}
+    assert detail["nav_history"] == make_navs(n=920, r=-0.0002)

@@ -141,10 +141,11 @@ describe('HomeActionCenter decision semantics', () => {
 describe('HomeActionCenter page contract', () => {
   it('uses V8 snapshots and names all guarded states without legacy-signal fallback', () => {
     const component = readFileSync(new URL('./HomeActionCenter.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-    const home = readFileSync(new URL('../pages/HomePage.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    const home = ['../pages/HomePage.vue', '../pages/home/useHome.ts']
+      .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
     expect(home).toContain('getV8Decision(item.code)')
-    expect(home).toContain("error.status === 404\n        ? 'missing'")
+    expect(home).toMatch(/error\.status === 404\s+\? 'missing'/)
     expect(home).toContain('<HomeActionCenter')
     expect(home).toContain('refreshHome(false)')
     expect(home).toContain('fetchTaskStatuses(force)')

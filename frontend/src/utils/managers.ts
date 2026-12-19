@@ -1,7 +1,7 @@
 // 基金经理索引（V3）。懒加载 frontend/public/data/managers.json，客户端按姓名/公司搜索。
 // 仅在进入「基金经理」模式时加载、SW 运行时缓存。
 import { ApiError, fetchWithDeadline, requestJson } from '@/api/request'
-import { mapStaticCollection } from './static-collection'
+import { mapStaticCollection, shareStaticLoad } from './static-collection'
 
 export interface Manager {
   id: string
@@ -117,31 +117,7 @@ export async function loadManagers(options?: { signal?: AbortSignal }): Promise<
   return (await loadManagerDataset(options)).managers
 }
 
-export async function loadManagerDataset(options?: { signal?: AbortSignal }): Promise<ManagerDataset> {
-  const controller = new AbortController()
-  let timedOut = false
-  const cancel = () => controller.abort(options?.signal?.reason)
-  if (options?.signal?.aborted) cancel()
-  else options?.signal?.addEventListener('abort', cancel, { once: true })
-  const timer = globalThis.setTimeout(() => {
-    timedOut = true
-    controller.abort('timeout')
-  }, 12_000)
-  let rejectOnAbort: (() => void) | undefined
-  try {
-    const cancelled = new Promise<never>((_resolve, reject) => {
-      rejectOnAbort = () => reject(new ApiError(timedOut ? '请求超时，请稍后重试' : '请求已取消', timedOut ? 'timeout' : 'cancelled'))
-      if (controller.signal.aborted) rejectOnAbort()
-      else controller.signal.addEventListener('abort', rejectOnAbort, { once: true })
-    })
-    return await Promise.race([fetchManagerDataset(controller.signal), cancelled])
-  } finally {
-    globalThis.clearTimeout(timer)
-    options?.signal?.removeEventListener('abort', cancel)
-    if (rejectOnAbort) controller.signal.removeEventListener('abort', rejectOnAbort)
-    controller.abort('finished')
-  }
-}
+export const loadManagerDataset = shareStaticLoad(fetchManagerDataset)
 
 async function fetchManagerDataset(signal: AbortSignal): Promise<ManagerDataset> {
   const ensureActive = () => {

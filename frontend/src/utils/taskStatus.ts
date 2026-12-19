@@ -9,6 +9,7 @@ export interface TaskConfig {
 }
 
 export interface TaskStatus {
+  manual?: boolean
   id: string
   label: string
   cadence: string
@@ -33,7 +34,12 @@ interface WorkflowRun {
 }
 
 const REPO = 'AureliusWu/fund-compass'
-const TASK_CACHE_KEY = 'sinan_task_status_v1'
+const conclusionLabels = new Map([
+  ['failure', '最近运行失败'], ['cancelled', '最近运行已取消'], ['skipped', '最近运行已跳过'],
+  ['timed_out', '最近运行超时'], ['action_required', '等待人工处理'], ['neutral', '中性结果'],
+  ['stale', '运行已过期'], ['startup_failure', '启动失败'],
+])
+const TASK_CACHE_KEY = 'sinan_task_status_v2'
 const TASK_CACHE_TTL = 10 * 60 * 1000
 
 export const SCHEDULED_TASKS: TaskConfig[] = [
@@ -42,7 +48,7 @@ export const SCHEDULED_TASKS: TaskConfig[] = [
   { id: 'calibration', label: '策略校准', workflow: 'calibrate-strategy.yml', cadence: '每周一 09:40', staleHours: 8 * 24, event: 'schedule' },
   { id: 'universe', label: '基金全集', workflow: 'fund-universe.yml', cadence: '每周一 10:20', staleHours: 8 * 24, event: 'schedule' },
   { id: 'overseas-accuracy', label: '海外精度', workflow: 'overseas-accuracy.yml', cadence: '交易日实际运行时取证', staleHours: 72, event: 'schedule' },
-  { id: 'release', label: '发布门禁、部署与烟测', workflow: 'ci.yml', cadence: '主分支更新后', staleHours: 30 * 24 },
+  { id: 'release', label: '主分支 CI 检查', workflow: 'ci.yml', cadence: '主分支更新后', staleHours: 30 * 24 },
   { id: 'estimate-push', label: '估值推送', workflow: 'manual-estimate-push.yml', cadence: '人工应急', staleHours: 0, manual: true, event: 'workflow_dispatch' },
   { id: 'signal-notify', label: '信号通知', workflow: 'notify.yml', cadence: '人工应急', staleHours: 0, manual: true, event: 'workflow_dispatch' },
 ]
@@ -52,8 +58,15 @@ function cacheGet(): TaskStatus[] | null {
     const raw = localStorage.getItem(TASK_CACHE_KEY)
     if (!raw) return null
     const data = JSON.parse(raw)
-    if (!data?.t || Date.now() - data.t > TASK_CACHE_TTL || !Array.isArray(data.v)) return null
-    return data.v as TaskStatus[]
+    if (!Number.isFinite(data?.t) || data.t > Date.now() || Date.now() - data.t > TASK_CACHE_TTL
+      || !Array.isArray(data.v) || data.v.length !== SCHEDULED_TASKS.length
+      || !SCHEDULED_TASKS.every((c, i) => data.v[i]?.id === c.id && data.v[i].workflow === c.workflow)) return null
+    return SCHEDULED_TASKS.map((config, i) => {
+      const row: TaskStatus = data.v[i]
+      return normalizeTaskStatus(config, row.status === 'unknown' ? null : {
+        status: row.status, conclusion: row.conclusion, updated_at: row.updatedAt, html_url: row.url,
+      })
+    })
   } catch { return null }
 }
 
@@ -64,6 +77,7 @@ function cacheSet(value: TaskStatus[]): void {
 export function normalizeTaskStatus(config: TaskConfig, run: WorkflowRun | null, now = Date.now()): TaskStatus {
   if (!run) {
     return {
+      manual: !!config.manual,
       id: config.id,
       label: config.label,
       cadence: config.cadence,
@@ -79,28 +93,32 @@ export function normalizeTaskStatus(config: TaskConfig, run: WorkflowRun | null,
     }
   }
 
-  const updatedAt = run.updated_at || run.run_started_at || run.created_at || null
-  const ageMinutes = updatedAt ? Math.max(0, Math.round((now - Date.parse(updatedAt)) / 60000)) : null
-  const stale = config.manual ? false : (ageMinutes != null ? ageMinutes > config.staleHours * 60 : true)
+  const observed = run.updated_at || run.run_started_at || run.created_at || null
+  const updatedAt = observed && Number.isFinite(Date.parse(observed)) ? observed : null
+  const timestamp = updatedAt ? Date.parse(updatedAt) : NaN
+  const ageMinutes = Number.isFinite(timestamp) && timestamp <= now + 300_000
+    ? Math.max(0, Math.round((now - timestamp) / 60000)) : null
+  const stale = ageMinutes == null || (!config.manual && ageMinutes > config.staleHours * 60)
   const status = run.status || 'unknown'
   const conclusion = run.conclusion ?? null
   const completedOk = status === 'completed' && conclusion === 'success'
   const runningOk = status === 'queued' || status === 'in_progress'
   const ok = (completedOk || runningOk) && !stale
   const note = runningOk
-    ? '运行中'
+    ? (stale ? '运行记录可能过期' : status === 'queued' ? '排队中' : '运行中')
     : conclusion === 'success'
       ? (stale ? '最近成功，但可能过期' : '最近成功')
-      : conclusion ? `最近${conclusion}` : '状态未知'
+      : conclusionLabels.get(conclusion || '') ?? '状态未知'
 
   return {
+    manual: !!config.manual,
     id: config.id,
     label: config.label,
     cadence: config.cadence,
     workflow: config.workflow,
     status,
     conclusion,
-    url: run.html_url || `https://github.com/${REPO}/actions/workflows/${config.workflow}`,
+    url: (typeof run.html_url === 'string' && /^https:\/\/github\.com\/AureliusWu\/fund-compass\/actions\/runs\/\d+(?:\/attempts\/\d+)?$/.test(run.html_url) && run.html_url) || `https://github.com/${REPO}/actions/workflows/${config.workflow}`,
     updatedAt,
     ageMinutes,
     ok,
@@ -123,17 +141,25 @@ async function fetchTask(config: TaskConfig): Promise<TaskStatus> {
   return normalizeTaskStatus(config, run)
 }
 
+
+let pending: Promise<TaskStatus[]> | undefined
 export async function fetchTaskStatuses(force = false): Promise<TaskStatus[]> {
+  if (pending) return pending
   if (!force) {
     const cached = cacheGet()
     if (cached) return cached
   }
+  pending = queryTasks().finally(() => { pending = undefined })
+  return pending
+}
+
+async function queryTasks(): Promise<TaskStatus[]> {
   const settled = await Promise.allSettled(SCHEDULED_TASKS.map(fetchTask))
   const statuses = settled.map((r, i) => (
     r.status === 'fulfilled'
       ? r.value
-      : normalizeTaskStatus(SCHEDULED_TASKS[i], null)
+      : { ...normalizeTaskStatus(SCHEDULED_TASKS[i], null), note:'状态暂不可用' }
   ))
-  cacheSet(statuses)
+  if (settled.every(result => result.status === 'fulfilled')) cacheSet(statuses)
   return statuses
 }

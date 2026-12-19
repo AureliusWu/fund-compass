@@ -82,3 +82,23 @@ describe('index quote boundary', () => {
     expect(values.get('sinan_index_cache_v2')).toBe(firstCache)
   })
 })
+
+
+it('does not revive a price rejected by the quote service on a later network failure', async () => {
+  stubStorage()
+  const row = { code:'usIXIC', price:21000, change_pct:.5 }
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ items:[{ ...row, status:'fresh' }] }))
+    .mockResolvedValueOnce(Response.json({ items:[{ ...row, status:'stale' }] }))
+    .mockRejectedValue(new Error('offline')))
+  expect((await getIndices())[0].price).toBe(21000)
+  expect((await getIndices())[0].status).toBe('stale')
+  expect((await getIndices())[0].price).toBeNull()
+  expect(cachedIndices()[0].price).toBeNull()
+})
+
+it('rejects a cache timestamp in the future', () => {
+  const values = stubStorage()
+  values.set('sinan_index_cache_v2', JSON.stringify([{ name:'纳斯达克', price:10, cachedAt:Date.now()+60_000 }]))
+  expect(cachedIndices()[0].price).toBeNull()
+})

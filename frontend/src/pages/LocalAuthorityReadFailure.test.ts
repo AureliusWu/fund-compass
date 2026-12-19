@@ -104,3 +104,32 @@ describe('real local authority read failure views', () => {
     if (component === AssetsPage) expect(output(root)).toContain('保留 1 条先前已知账户持仓')
   })
 })
+
+
+it('refuses to compute lookthrough from only the positions with responding quotes', async () => {
+  const entries = JSON.parse(data.get('sinan_watchlist_v2')!)
+  data.set('sinan_watchlist_v2', JSON.stringify([...entries, {
+    ...entries[0], code:'000002', id:'000002::银行', name:'缺失基金',
+  }]))
+  mocks.detail.mockImplementation(async code => {
+    if (code === '000002') throw new Error('unpriced')
+    return { latest_nav:2 }
+  })
+  const { root } = await mount(LookthroughPage)
+  await vi.waitFor(() => expect(output(root)).toContain('无法定价 缺失基金'))
+  expect(mocks.lookthrough).not.toHaveBeenCalled()
+  expect(output(root)).not.toContain('前十大集中度')
+})
+
+it('aggregates the same fund across accounts before computing stock exposure', async () => {
+  const entries = JSON.parse(data.get('sinan_watchlist_v2')!)
+  data.set('sinan_watchlist_v2', JSON.stringify([...entries, {
+    ...entries[0], account:'第二账户', id:'000001::第二账户', shares:4,
+  }]))
+  mocks.lookthrough.mockResolvedValueOnce(null)
+  await mount(LookthroughPage)
+  await vi.waitFor(() => expect(mocks.lookthrough).toHaveBeenCalledWith([
+    { code:'000001', name:'先前本机持仓', value:28 },
+  ]))
+  expect(mocks.detail).toHaveBeenCalledOnce()
+})

@@ -1,4 +1,4 @@
-// 大类资产（V3-13）。将基金类型映射到五大资产类别，计算组合的大类配置。
+// 大类资产（V3-13）。将基金类型映射到六大资产类别，计算组合的大类配置。
 // 大类：权益 / 固收 / 混合 / 海外 / 现金 / 商品
 
 export type AssetClass = '权益' | '固收' | '混合' | '海外' | '现金' | '商品'
@@ -10,9 +10,14 @@ export interface AssetClassSummary { classes: ClassAllocation[]; totalValue: num
 export function classifyFundType(type: string | null): { cls: AssetClass; detail: string } {
   if (!type) return { cls: '混合', detail: '未知类型归入混合' }
   const t = type.replace(/\s/g, '')
+  // Manual assets already carry the class label, not a fund type.
+  if (t === '权益' || t === '固收' || t === '海外' || t === '混合') return { cls:t, detail:t }
   if (t === '现金' || t.includes('现金')) return { cls: '现金', detail: t }
   if (t === '股票' || t.includes('股票资产')) return { cls: '权益', detail: t }
   if (t === '黄金' || t.includes('黄金') || t.includes('商品')) return { cls: '商品', detail: t }
+
+  // An overseas ETF is still overseas for geographic exposure.
+  if (t.includes('QDII')) return { cls: '海外', detail: t }
 
   // 权益类
   if (t.includes('股票型') || t.includes('指数型')) return { cls: '权益', detail: t }
@@ -21,9 +26,6 @@ export function classifyFundType(type: string | null): { cls: AssetClass; detail
   // 固收类
   if (t.includes('债券型') || t.includes('债')) return { cls: '固收', detail: t }
   if (t.includes('货币型') || t.includes('货币')) return { cls: '现金', detail: t }
-
-  // 海外
-  if (t.includes('QDII')) return { cls: '海外', detail: t }
 
   // 混合型 → 按子类细分
   if (t.includes('混合型')) {
@@ -47,6 +49,7 @@ export const REFERENCE_ALLOCATION: Record<AssetClass, number> = {
 /** 计算大类资产配置 */
 export function computeAssetClass(holdings: {
   value: number
+  code?: string
   type: string
 }[]): AssetClassSummary {
   const totalValue = holdings.reduce((s, h) => s + h.value, 0)
@@ -60,11 +63,12 @@ export function computeAssetClass(holdings: {
     init(cls)
     const g = map.get(cls)!
     g.value += h.value
+    if (h.code) g.funds.add(h.code)
   }
 
   const classes: ClassAllocation[] = []
   for (const [cls, v] of map) {
-    classes.push({ cls, value: v.value, pct: totalValue > 0 ? (v.value / totalValue) * 100 : 0, funds: 0 })
+    classes.push({ cls, value: v.value, pct: totalValue > 0 ? (v.value / totalValue) * 100 : 0, funds: v.funds.size })
   }
 
   // 排序：权益 > 固收 > 混合 > 海外 > 现金 > 商品
@@ -76,7 +80,9 @@ export function computeAssetClass(holdings: {
   const fixedPct = classes.find((c) => c.cls === '固收')?.pct || 0
   const cashPct = classes.find((c) => c.cls === '现金')?.pct || 0
   let tip = ''
-  if (equityPct > 85) tip = '权益仓位较高，波动可能偏大'
+  if (classes.some(c => c.cls === '混合' && c.value > 0)) {
+    tip = '混合类未拆分为股债，权益和固收占比只统计明确分类的部分。'
+  } else if (equityPct > 85) tip = '权益仓位较高，波动可能偏大'
   else if (equityPct < 30) tip = '权益仓位偏低，长期收益可能不足'
   else if (cashPct > 20) tip = '现金类占比偏高，收益可能被通胀侵蚀'
   else if (equityPct >= 40 && fixedPct >= 20) tip = '大类配置较为均衡'

@@ -10,7 +10,11 @@ export function toCSV(rows: Record<string, any>[]): string {
   if (!rows.length) return ''
   const keys = Object.keys(rows[0])
   const esc = (v: any): string => {
-    const s = v == null ? '' : String(v)
+    const raw = v == null ? '' : String(v)
+    // Account labels and fund names are text. Preserve signed returns as
+    // numbers while preventing a spreadsheet from evaluating a text formula.
+    const numeric = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?%?$/i.test(raw.trim())
+    const s = typeof v === 'string' && !numeric && /^\s*[=+@-]/.test(raw) ? "'" + raw : raw
     if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) return '"' + s.replace(/"/g, '""') + '"'
     return s
   }

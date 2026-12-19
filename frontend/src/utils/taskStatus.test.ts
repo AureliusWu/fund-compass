@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { normalizeTaskStatus, type TaskConfig } from './taskStatus'
+import { normalizeTaskStatus, fetchTaskStatuses, SCHEDULED_TASKS, type TaskConfig } from './taskStatus'
 
 const cfg: TaskConfig = {
   id: 'estimate-push',
@@ -45,7 +45,7 @@ describe('normalizeTaskStatus', () => {
     }, NOW)
     expect(s.ok).toBe(false)
     expect(s.stale).toBe(false)
-    expect(s.note).toBe('最近failure')
+    expect(s.note).toBe('最近运行失败')
   })
 
   it('无运行记录返回 unknown', () => {
@@ -91,4 +91,34 @@ describe('normalizeTaskStatus', () => {
     expect(urls.find((url) => url.includes('ci.yml'))).not.toContain('event=')
     vi.unstubAllGlobals()
   })
+})
+
+
+it('keeps a missing manual run separate from a failed request and shares overlapping reads', async () => {
+  const fetch = vi.fn(async (url:string) => {
+    if (url.includes('notify.yml')) throw new Error('offline')
+    return { ok:true, json:async () => ({ workflow_runs:[] }) }
+  })
+  const write = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('localStorage', { getItem:() => null, setItem:write })
+  try {
+    const [one,two] = await Promise.all([fetchTaskStatuses(true),fetchTaskStatuses()])
+    expect(one).toEqual(two)
+    expect(fetch).toHaveBeenCalledTimes(SCHEDULED_TASKS.length)
+    expect(one.find(t => t.id === 'signal-notify')).toMatchObject({ manual:true, note:'状态暂不可用' })
+    expect(one.find(t => t.id === 'estimate-push')).toMatchObject({ manual:true, note:'按需手动运行' })
+    expect(write).not.toHaveBeenCalled()
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('discards invalid clocks and uses a known workflow URL when a run link is not trusted', () => {
+  for (const updated_at of ['invalid','2026-07-05T00:00:00Z']) {
+    const result = normalizeTaskStatus(cfg, {
+      updated_at, status:'completed', conclusion:'success', html_url:'https://example.test/other',
+    }, NOW)
+    expect(result.ageMinutes).toBeNull()
+    expect(result.ok).toBe(false)
+    expect(result.url).toBe('https://github.com/AureliusWu/fund-compass/actions/workflows/manual-estimate-push.yml')
+  }
 })

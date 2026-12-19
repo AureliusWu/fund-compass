@@ -12,11 +12,11 @@ export const useAppStore = defineStore('app', () => {
     backendOnline.value = v
   }
 
-  async function loadMarketTemp() {
+  async function loadMarketTemp(force = false) {
     if (tempLoading.value) return
     tempLoading.value = true
     try {
-      marketTemp.value = await fetchMarketTemp()
+      marketTemp.value = await fetchMarketTemp(force)
     } catch { /* 静默 */ }
     finally { tempLoading.value = false }
   }

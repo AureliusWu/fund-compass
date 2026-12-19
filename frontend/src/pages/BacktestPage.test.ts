@@ -23,7 +23,7 @@ const renderer = createRenderer<Node, Node>({
 })
 const all = (item: Node): Node[] => [item, ...item.children.flatMap(all)]
 const output = (item: Node): string => (item.tag === '#comment' ? '' : item.text) + item.children.map(output).join(' ')
-const chips = (root: Node) => all(root).filter(item => item.tag === 'span' && typeof item.props.class === 'string' && item.props.class.split(' ').includes('chip'))
+const chips = (root: Node) => all(root).filter(item => item.tag === 'button' && typeof item.props.class === 'string' && item.props.class.split(' ').includes('chip'))
 const apps: Array<() => void> = [], stores: ReturnType<typeof useWatchlistStore>[] = []
 let store: ReturnType<typeof useWatchlistStore>
 let data: Map<string, string>
@@ -90,4 +90,44 @@ describe('real Backtest direct-page local initialization', () => {
     expect(chips(root)).toEqual([]); expect(output(root)).toContain('未回退旧存储')
     expect(store.entries).toHaveLength(3)
   })
+})
+
+
+it('ignores superseded requests, shows public results before calibration and preserves percentage units', async () => {
+  const root = await mount()
+  const setCode = async (code: string) => {
+    const field = all(root).find(item => item.tag === 'field')!
+    ;(field.props.onInput as (value: string) => void)(code)
+    await nextTick()
+  }
+  const run = () => {
+    const button = all(root).find(item => item.tag === 'section' && output(item).trim() === '开始回测' && typeof item.props.onClick === 'function')!
+    return (button.props.onClick as () => Promise<void>)()
+  }
+  await setCode('1234')
+  await run()
+  expect(queries.backtest).not.toHaveBeenCalled()
+  let complete!: (value: unknown) => void
+  queries.backtest.mockReturnValueOnce(new Promise(done => { complete = done }))
+    .mockResolvedValueOnce({ available:true, code:'000002', name:'新基金', win_rate:66.7 })
+  queries.calibration.mockReturnValue(new Promise(() => {}))
+  await setCode('000001')
+  const first = run()
+  await setCode('000002')
+  await run()
+  await nextTick()
+  expect(output(root)).toContain('新基金')
+  expect(output(root)).toContain('66.7%')
+  expect(output(root)).toContain('正在核对校准结果')
+  complete({ available:true, code:'000001', name:'旧基金', win_rate:1 })
+  await first
+  await nextTick()
+  expect(output(root)).not.toContain('旧基金')
+  expect(output(root)).toContain('新基金')
+  queries.backtest.mockResolvedValue({ available:false, reason:'可回测区间不足' })
+  await setCode('000003')
+  await run()
+  await nextTick()
+  expect(output(root)).toContain('可回测区间不足')
+  expect(output(root)).not.toContain('新基金')
 })

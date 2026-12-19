@@ -50,6 +50,45 @@ describe('loadScreener and findSimilar', () => {
     return fetchMock
   }
 
+  it('shares active requests and cancels only the consumer that closed', async () => {
+    let answer!: (value:ReturnType<typeof response>) => void
+    const fetch = vi.fn()
+      .mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+      .mockResolvedValueOnce(response({
+        schema_version:2, updated:'2026-07-01', fetched_at:'2026-07-01T10:00:00+08:00',
+        source:'eastmoney_fund_ranking', funds:[],
+      }))
+    vi.stubGlobal('fetch', fetch)
+    const { loadScreener } = await import('./screener')
+    const one = new AbortController()
+    const two = new AbortController()
+    const first = loadScreener({signal:one.signal})
+    const second = loadScreener({signal:two.signal})
+    expect(fetch).toHaveBeenCalledOnce()
+    one.abort()
+    await expect(first).rejects.toMatchObject({ kind:'cancelled' })
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false)
+    answer(response({},false))
+    expect((await second).updated).toBe('2026-07-01')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts an abandoned load and allows a clean retry', async () => {
+    const fetch = vi.fn().mockImplementation(() => new Promise(() => {}))
+    vi.stubGlobal('fetch', fetch)
+    const { loadScreener } = await import('./screener')
+    const one = new AbortController()
+    const first = loadScreener({signal:one.signal})
+    one.abort()
+    await expect(first).rejects.toMatchObject({ kind:'cancelled' })
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
+    const two = new AbortController()
+    const second = loadScreener({signal:two.signal})
+    expect(fetch).toHaveBeenCalledTimes(2)
+    two.abort()
+    await expect(second).rejects.toMatchObject({ kind:'cancelled' })
+  })
+
   it('loads screener data and caches it', async () => {
     const fetchMock = mockLegacy([
       { c: '000001', n: '基金A', t: '混合型', r1m: null, r3m: null, r6m: 5, r1y: 10, r3y: 20, ytd: null, fee: 0.1 },

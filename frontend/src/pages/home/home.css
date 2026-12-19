@@ -1,0 +1,57 @@
+.dashboard { display:grid; grid-template-columns:minmax(0,1fr) max(302px,32.5%); gap:var(--gap); align-items:stretch; padding-bottom:3px }
+.full { grid-column:1/-1; min-width:0 }
+.panel { padding:var(--pad) }
+.panel header,.temperature-line,.light,.source { display:flex; align-items:center; gap:10px }
+.panel header,.temperature-line { justify-content:space-between; flex-wrap:wrap }
+.panel h2 { font-size:17px; font-weight:650; margin:0 }
+.panel small { color:var(--text-muted); font-weight:400; font-size:13px; margin-left:5px }
+.side { display:flex; flex-direction:column; gap:var(--gap); min-width:0 }
+.shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px }
+.shortcuts a { display:flex; align-items:center; gap:10px; border-radius:11px; border:1px solid var(--border); color:var(--ink); padding:12px 10px; font-weight:500; font-size:14px; white-space:nowrap }
+.shortcuts a:hover,.favorites li a:hover { color:var(--teal); background:var(--card-bg-hover) }
+.shortcuts span,.empty-icon { width:36px; height:36px; display:grid; place-items:center; border-radius:10px; flex-shrink:0; color:var(--teal); background:var(--teal-soft) }
+.shortcuts .tile-1,.empty-icon { background:var(--gold-soft); color:var(--gold) }
+.shortcuts .tile-2 { color:#4d87c0; background:#609ed81b }
+.shortcuts .tile-3 { color:#8a75c4; background:#9a80cb1a }
+.favorites { display:flex; flex-direction:column; flex:1 }
+.favorites ul { list-style:none; margin:8px 0 0; padding:0 }
+.favorites li + li { border-top:1px solid var(--border) }
+.favorites li a { min-height:50px; display:flex; gap:5px; align-items:center; color:var(--ink); font-size:14px }
+.favorites li strong { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font-weight:550 }
+.favorites li svg { color:var(--text-hint); margin-left:auto }
+.empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:13px; gap:6px; color:var(--text-muted); text-align:center; padding:16px 0 }
+.empty strong { font-size:15px; color:var(--ink); font-weight:600 }
+.empty-icon { width:52px; height:52px; border-radius:50%; margin-bottom:6px }
+.add { margin-top:10px; padding:8px 16px; border-radius:9px; background:var(--teal-soft); display:flex; align-items:center; gap:5px; font-weight:600 }
+.add:hover { background:var(--teal-mist) }
+.temperature-line { margin-top:14px; font-size:13px; color:var(--text-muted) }
+.temperature-line strong { font-size:28px; font-weight:650 }
+.temperature-line b { margin-left:8px }
+.calm,.cool { color:var(--teal) }.warm,.warn{color:var(--warn)}.hot,.danger{color:var(--danger)}
+.gauge { background:var(--bg); margin:8px 0; border-radius:6px; overflow:hidden }
+.gauge i { display:block; height:7px; background:linear-gradient(90deg,var(--teal),var(--teal-light),var(--gold-hl)) }
+.climate p,.source { font-size:13px; line-height:1.6; margin:9px 0 0; color:var(--text-muted) }
+.light { font-size:14px; color:var(--text-secondary); margin:12px 0 0 }
+.light b { margin-left:auto; font-weight:500 }
+.light i,.source i { height:8px; width:8px; flex:none; border-radius:50% }
+.green{background:var(--success)} .yellow{background:var(--gold-hl)} .red{background:var(--danger)}
+.alert-item { display:flex; align-items:flex-start; gap:12px; border-top:1px solid var(--border); margin-top:12px; padding-top:12px }
+.alert-message { flex:1; text-align:left; font-size:14px; overflow-wrap:anywhere }
+.alert-item span,.alert-item time { display:block; color:var(--text-muted); font-size:13px; margin-top:4px }
+.alert-item time { font-size:12px }
+@media (max-width:1279px) {
+ .shortcuts{gap:8px}.shortcuts a{padding:10px 6px;gap:6px;font-size:13px}
+ .shortcuts span{width:30px;height:32px}
+}
+@media (max-width:1099px){.dashboard{grid-template-columns:minmax(0,1fr) 288px}}
+@media (max-width:749px) {
+ .dashboard{grid-template-columns:minmax(0,1fr)}
+ .side{display:contents}
+ .side > section:first-child{order:1}
+ .side .favorites{order:2}
+ .climate,.service{order:4}
+ .panel h2{font-size:16px}
+ .shortcuts a{justify-content:flex-start;padding-inline:12px;gap:10px}
+ .shortcuts{margin-top:12px}
+}
+@media (max-width:360px){.shortcuts a{padding:8px 4px;gap:6px;font-size:12px}}

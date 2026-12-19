@@ -1,6 +1,11 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import 'vant/es/toast/style'
+// The shell only uses text toasts. Pages rendering icons pull in the
+// embedded icon font through their Vant components.
+import 'vant/es/style/base.css'
+import 'vant/es/overlay/index.css'
+import 'vant/es/popup/index.css'
+import 'vant/es/toast/index.css'
 import App from './App.vue'
 import router from './router'
 import './styles.css'
