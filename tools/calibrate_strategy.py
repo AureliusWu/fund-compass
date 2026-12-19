@@ -237,9 +237,14 @@ def _bounded_read_transport(response):  # noqa: ANN001
 
 def _read_json_payload(response, deadline: float, limit: int) -> dict:  # noqa: ANN001
     content_length = response.headers.get("Content-Length") if response.headers else None
-    if isinstance(content_length, str) and content_length.isdigit():
+    expected = None
+    if content_length is not None:
+        if (not isinstance(content_length, str) or not content_length.isascii()
+                or not content_length.isdigit() or response.headers.get("Transfer-Encoding")):
+            raise _OutcomePermanentError("invalid_body")
         if len(content_length) > 10 or int(content_length) > limit:
             raise _OutcomePermanentError("response_too_large")
+        expected = int(content_length)
 
     chunks: list[bytes] = []
     received = 0
@@ -265,8 +270,15 @@ def _read_json_payload(response, deadline: float, limit: int) -> dict:  # noqa: 
             raise _OutcomePermanentError("invalid_body")
         chunks.append(chunk)
         received += len(chunk)
+        # HTTPResponse.read1 closes the underlying stream at Content-Length.
+        # A second settimeout on that socket would turn a valid body into a
+        # spurious network failure on connection-close responses.
+        if isinstance(response, http.client.HTTPResponse) and response.isclosed():
+            break
     if received > limit:
         raise _OutcomePermanentError("response_too_large")
+    if expected is not None and received != expected:
+        raise _OutcomeTransientError("incomplete_body")
     try:
         payload = json.loads(b"".join(chunks).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):

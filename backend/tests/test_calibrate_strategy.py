@@ -1,3 +1,4 @@
+import http.client
 import importlib.util
 import json
 import socket
@@ -111,6 +112,26 @@ def test_active_degradation_ignores_immature_samples():
 
 
 READY = {"service": "fund-compass", "status": "ok"}
+
+
+@pytest.mark.parametrize("extra_bytes", [0, 1])
+def test_real_http_read1_does_not_reuse_a_closed_socket_or_accept_truncation(extra_bytes):
+    body = json.dumps(READY).encode()
+    client, server = socket.socketpair()
+    with client, server:
+        server.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                       + str(len(body) + extra_bytes).encode() + b"\r\n\r\n" + body)
+        server.shutdown(socket.SHUT_WR)
+        with http.client.HTTPResponse(client) as response:
+            response.begin()
+            client.close()  # urllib releases its socket handle to HTTPResponse.
+            deadline = module.time.monotonic() + 2
+            if extra_bytes:
+                with pytest.raises(module._OutcomeTransientError, match="incomplete_body"):
+                    module._read_json_payload(response, deadline, 1024)
+            else:
+                assert module._read_json_payload(response, deadline, 1024) == READY
+            assert response.isclosed()
 
 
 def test_cold_start_is_anonymous_and_does_not_spend_private_budget(monkeypatch, capsys):
