@@ -2,6 +2,7 @@
 """跨基金策略校准：只生成候选与审计建议，active 只能由管理员显式变更。"""
 import argparse
 import datetime as dt
+import email.utils
 import http.client
 import json
 import math
@@ -288,11 +289,38 @@ def _read_json_payload(response, deadline: float, limit: int) -> dict:  # noqa: 
     return payload
 
 
+def _health_retry_after(headers) -> int | None:  # noqa: ANN001
+    """Honor a single server delay. Never truncate a large delay into an early retry."""
+    if headers is None:
+        return None
+    if hasattr(headers, "get_all"):
+        values = headers.get_all("Retry-After", [])
+        if len(values) > 1:
+            return HEALTH_BUDGET_SECONDS
+    raw = headers.get("Retry-After")
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or len(raw) > 80 or not raw.isascii():
+        return HEALTH_BUDGET_SECONDS
+    value = raw.strip()
+    if value.isdecimal():
+        return min(int(value), HEALTH_BUDGET_SECONDS)
+    try:
+        resume = email.utils.parsedate_to_datetime(value)
+        if (resume.tzinfo is None or resume.utcoffset() != dt.timedelta(0)
+                or email.utils.format_datetime(resume, usegmt=True) != value):
+            return HEALTH_BUDGET_SECONDS
+        return max(0, math.ceil(resume.timestamp() - time.time()))
+    except (ValueError, TypeError, OverflowError, OSError):
+        return HEALTH_BUDGET_SECONDS
+
+
 def wait_for_api() -> None:
     """Wake the same origin without spending any of the private GET budget."""
     endpoint = urllib.parse.urljoin(_outcome_endpoint(), "/api/health")
     started = time.monotonic()
     deadline = started + HEALTH_BUDGET_SECONDS
+    last_failure = "deadline"
     for attempt in range(1, 4):
         now = time.monotonic()
         if now >= deadline:
@@ -314,10 +342,15 @@ def wait_for_api() -> None:
                 raise _OutcomePermanentError("invalid_health")
         except urllib.error.HTTPError as ex:
             with ex:
-                if ex.code not in (408, 500, 502, 503, 504):
-                    raise RuntimeError("API readiness request rejected") from None
-                retry_after = _retry_after_seconds(ex.headers)
+                # Log only a validated status, never the URL, Location, reason or body.
+                status = ex.code if type(ex.code) is int and 100 <= ex.code <= 599 else None
+                last_failure = f"HTTP {status}" if status is not None else "invalid status"
+                retry_after = _health_retry_after(ex.headers)
+                if not (status in (408, 425) or (status == 429 and retry_after is not None)
+                        or (status is not None and 500 <= status <= 599)):
+                    raise RuntimeError(f"API readiness request rejected ({last_failure})") from None
         except (_OutcomeTransientError, urllib.error.URLError, http.client.HTTPException, OSError):
+            last_failure = "network or timeout"
             retry_after = None
         except Exception:
             # Never relay an endpoint, provider response, or exception text to Actions.
@@ -328,8 +361,9 @@ def wait_for_api() -> None:
         delay = max(5 * attempt, retry_after or 0)
         if attempt == 3 or time.monotonic() + delay >= deadline:
             break
+        print(f"API readiness attempt {attempt}: {last_failure}, retry in {delay}s")
         time.sleep(delay)
-    raise RuntimeError("API readiness unavailable within retry budget")
+    raise RuntimeError(f"API readiness unavailable within retry budget ({last_failure})")
 
 
 def _outcome_error_message(code: str) -> str:

@@ -1,5 +1,6 @@
 """Synthetic Actions/ZIP/filesystem contracts. No GitHub, token, or provider IO."""
 import copy
+import datetime as dt
 import hashlib
 import io
 import json
@@ -9,6 +10,7 @@ import stat
 import struct
 import sys
 import urllib.error
+import urllib.parse
 import zipfile
 import zlib
 
@@ -254,6 +256,17 @@ def test_duplicate_server_run_id_is_not_a_valid_complete_page(tmp_path):
         restore(tmp_path, api)
 
 
+def test_an_intermediate_manual_checkpoint_cannot_hide_an_unconfirmed_scheduled_attempt(tmp_path):
+    prior = previous(number=86, conclusion="success")
+    api = API(prior=prior, current=run(number=87))
+    failed = previous(198, number=85, event="schedule")
+    failed["updated_at"] = "2026-10-31T00:01:30Z"
+    api.runs.insert(0, failed)
+    context, raw = restore(tmp_path, api)
+    assert raw == SEED and context.predecessor == prior
+    assert context.failed_schedule_ends == (store._clock(failed["updated_at"]),)
+
+
 def test_missing_current_run_or_incomplete_list_cannot_bootstrap_seed(tmp_path, monkeypatch):
     api = API()
     api.runs = []
@@ -305,6 +318,33 @@ def test_complete_second_page_is_read_without_unbounded_search_or_id_order_guess
     api.json = page
     context, raw = restore(tmp_path, api)
     assert raw == SEED and context.predecessor["id"] == 199
+
+
+def test_multiple_schedule_ranges_preserve_boundary_seconds_and_reject_overlaps():
+    first = store._clock(manifest()["cutover_utc"])
+    second = first + dt.timedelta(days=120)
+    left = (second - dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    right = second.strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = [run(101, start=left, end=left), run(102, start=right, end=right)]
+    windows = []
+
+    def listing(path):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+        windows.append(query["created"][0])
+        return {"total_count": 1, "workflow_runs": [rows[(len(windows) - 1) % 2]]}
+
+    api = API()
+    api.json = listing
+    assert store._runs(api, manifest(), observed_at=right) == rows
+    assert windows == [manifest()["cutover_utc"] + ".." + left, ">=" + right]
+    rows[1]["id"] = rows[0]["id"]
+    with pytest.raises(store.ArtifactError):
+        store._runs(api, manifest(), observed_at=right)
+    rows[1] = run(102, start=left, end=left)
+    with pytest.raises(store.ArtifactError):
+        store._runs(api, manifest(), observed_at=right)
+    with pytest.raises(store.ArtifactError, match="bounds_exceeded"):
+        store._runs(api, manifest(), observed_at="2029-01-01T00:00:00Z")
 
 
 def test_page_missing_items_or_changed_total_cannot_be_treated_as_complete_history(tmp_path):
@@ -498,18 +538,27 @@ def test_manifest_duplicate_keys_and_nonfinite_json_rejected(tmp_path):
 
 
 def test_adopted_recovery_seed_binds_exact_protocol_and_preserves_previous_records():
-    now = "2026-12-19T10:00:00Z"
+    now = "2026-12-25T00:00:00Z"
     document, raw = store.load_cutover(ROOT, observed_at=now)
     archived = (ROOT / "docs/archive/overseas-run-journal-20261031.json").read_bytes()
     baseline = store.journal.decode(archived, observed_at=now)["events"]
+    prior = (ROOT / "docs/archive/overseas-run-journal-20261219.json").read_bytes()
+    prior_events = store.journal.decode(prior, observed_at=now)["events"]
     events = store.journal.decode(raw, observed_at=now)["events"]
     assert document["profile"] == store.RECOVERY_MANIFEST_PROFILE
-    assert document["legacy_last_run_number"] == 120
-    assert document["cutover_utc"] == "2026-12-18T13:15:32Z"
-    assert events[:len(baseline)] == baseline and events[-1]["run_id"] == 45666046597
-    assert len(events) == 21 and len(raw) == 9900
-    assert document["legacy_tip"] == "7f0961a4b2ee710ec64ffd2da9f092b6b998c552"
-    assert document["seed_sha256"] == "d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b"
+    assert prior_events[:len(baseline)] == baseline and prior_events[-1]["run_id"] == 45666046597
+    assert len(prior_events) == 21 and len(prior) == 9900
+    assert hashlib.sha256(prior).hexdigest() == "d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b"
+    assert events[:len(prior_events)] == prior_events
+    assert [e["run_id"] for e in events[21:25]] == [50841144389, 51083066028, 51353182884, 51602767611]
+    assert [e["outcome"] for e in events[21:25]] == ["skipped"] + ["zero_effective"] * 3
+    # Most recent independently verified Actions checkpoint.
+    assert document["legacy_last_run_number"] == 126
+    assert document["cutover_utc"] == "2026-12-24T14:17:07Z"
+    assert document["legacy_tip"] == "3ad4ba29ce7eeb1333f37bc657373b596ff41d7a"
+    assert document["seed_sha256"] == "434475aed23ad5202e6b84c5132cdcb78572bea939fe90d3c2a20d40f7f4b031"
+    assert len(events) == 25 and len(raw) == 11703
+    assert events[-1]["run_id"] == 51602767611
     for path, sha in document["protocol_blobs"].items():
         body = (ROOT / path).read_bytes().replace(b"\r\n", b"\n")
         header = f"blob {len(body)}\x00".encode("ascii")

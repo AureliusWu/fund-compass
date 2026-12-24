@@ -1,12 +1,14 @@
 import importlib.util
 import datetime as dt
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 
 
 def load(name):
@@ -284,7 +286,7 @@ def test_scheduled_window_records_delay_without_backdating_late_runs():
     assert holiday["prediction_due"] is False
 
     unsupported = accuracy.build_run_context(
-        dt.datetime(2027, 1, 4, 14, 35, tzinfo=accuracy.CST), run_mode="scheduled",
+        dt.datetime(2028, 1, 4, 14, 35, tzinfo=accuracy.CST), run_mode="scheduled",
     )
     assert unsupported["calendar_supported"] is False
     assert unsupported["prediction_allowed"] is False

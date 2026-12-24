@@ -34,8 +34,8 @@ REPOSITORY = "AureliusWu/fund-compass"
 WORKFLOW_PATH = ".github/workflows/overseas-accuracy.yml"
 PROTOCOL_PATHS = ("tools/overseas_journal_artifact.py", "tools/record_overseas_ops.py",
                   "tools/overseas_run_journal.py", WORKFLOW_PATH)
-MANIFEST_PATH = "docs/archive/overseas-journal-cutover-20261219.json"
-SEED_PATH = "docs/archive/overseas-run-journal-20261219.json"
+MANIFEST_PATH = "docs/archive/overseas-journal-cutover-20261224.json"
+SEED_PATH = "docs/archive/overseas-run-journal-20261224.json"
 PROFILE = "overseas-ops-artifact-1"
 MANIFEST_PROFILE = "overseas-ops-cutover-1"
 RECOVERY_MANIFEST_PROFILE = "overseas-ops-recovery-cutover-1"
@@ -283,9 +283,30 @@ def _protocol(api, run, manifest):
     return True
 
 
-def _runs(api, manifest):
-    runs, seen, expected = [], set(), None
-    cutover = urllib.parse.quote(">=" + manifest["cutover_utc"], safe="")
+def _runs(api, manifest, *, observed_at):
+    """Scan every run since cutover without silently truncating a growing history."""
+    first, now = _clock(manifest["cutover_utc"]), _clock(observed_at)
+    # Four weekday triggers fit in four 100-run pages per 120-day range.
+    # Keep the original request time limit and a hard stop for future archival.
+    span = dt.timedelta(days=120)
+    if not first <= now < first + 4 * span:
+        _reject("bounds_exceeded")
+    runs, seen = [], set()
+    while first <= now:
+        until = first + span
+        runs.extend(_run_range(api, manifest, seen, first, until if until <= now else None))
+        first = until
+    return runs
+
+
+def _run_range(api, manifest, seen, first, until):
+    runs, expected = [], None
+    lower = first.strftime("%Y-%m-%dT%H:%M:%SZ")
+    window = ">=" + lower
+    if until is not None:
+        # GitHub's inclusive ranges and the server's second-resolution clocks.
+        window = lower + ".." + (until - dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cutover = urllib.parse.quote(window, safe="")
     for page in range(1, MAX_PAGES + 1):
         result = api.json(f"/repos/{REPOSITORY}/actions/workflows/{manifest['workflow_id']}/runs"
                           f"?branch=main&created={cutover}&per_page={PAGE_SIZE}&page={page}")
@@ -309,7 +330,8 @@ def _runs(api, manifest):
                 runs.append(None)
                 continue
             run = _run(item, manifest)
-            if run["id"] in seen or _clock(run["created_at"]) < _clock(manifest["cutover_utc"]):
+            created = _clock(run["created_at"])
+            if run["id"] in seen or created < first or (until is not None and created >= until):
                 _reject()
             seen.add(run["id"])
             runs.append(run)
@@ -455,6 +477,7 @@ class Context:
     workflow_id: int
     history: bytes
     predecessor: dict | None
+    failed_schedule_ends: tuple[dt.datetime, ...] = ()
     _written: bytes | None = None
     _output: Path | None = None
 
@@ -484,7 +507,7 @@ def restore(root, identity, *, observed_at, api=None, check_only=False):
     for delay in (0, 1, 2):
         if delay:
             time.sleep(delay)
-        listed = _runs(api, manifest)
+        listed = _runs(api, manifest, observed_at=observed_at)
         if any(run["id"] == current["id"] for run in listed):
             break
     else:
@@ -528,7 +551,9 @@ def restore(root, identity, *, observed_at, api=None, check_only=False):
             or envelope["checkpoint"] != "check_only" or raw != seed
         ):
             _reject("cutover_check_required")
-    return Context(dict(identity), manifest["workflow_id"], raw, selected), raw
+    failed_ends = tuple(_clock(run["updated_at"]) for run in candidates
+                        if run["event"] == "schedule" and run["conclusion"] != "success")
+    return Context(dict(identity), manifest["workflow_id"], raw, selected, failed_ends), raw
 
 
 def publish(context, raw, *, checkpoint, observed_at):

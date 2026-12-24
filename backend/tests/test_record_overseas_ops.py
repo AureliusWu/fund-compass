@@ -120,7 +120,7 @@ def test_manual_holiday_cross_day_never_qualifies(mode, start, reason):
 
 
 def test_unsupported_calendar_stays_blocked():
-    value, binding = event(start=dt.datetime(2027, 10, 13, 6, 35, tzinfo=dt.timezone.utc))
+    value, binding = event(start=dt.datetime(2028, 10, 13, 6, 35, tzinfo=dt.timezone.utc))
     assert (value["outcome"], value["reason"]) == ("blocked", "calendar_unsupported")
     assert value["workflow_status"] == "failed"
     admitted(value, binding)
@@ -142,6 +142,98 @@ def test_calendar_disagreement_fails_closed(monkeypatch):
     monkeypatch.setattr(ops.auditor, "NON_TRADING_DATES", {"2026-10-13"})
     with pytest.raises(ops.OpsError, match="calendar_unsupported"):
         ops._calendar()
+
+
+@pytest.mark.parametrize("resume,previous", [
+    ("2027-01-04", "2026-12-31"), ("2027-02-15", "2027-02-04"), ("2027-04-06", "2027-04-02"),
+    ("2027-05-06", "2027-04-30"), ("2027-06-10", "2027-06-08"), ("2027-09-16", "2027-09-14"),
+    ("2027-10-08", "2027-09-30"),
+])
+def test_2027_reopenings_use_the_same_previous_trading_date_on_all_three_paths(resume, previous):
+    day = dt.date.fromisoformat(resume)
+    assert ops.producer.is_fund_trading_day(day)
+    for module in (ops.producer, ops.calibrator, ops.auditor):
+        assert module.previous_trading_date(day).isoformat() == previous
+    start = dt.datetime.combine(day, dt.time(6, 35), tzinfo=dt.timezone.utc)
+    value, binding = event(start=start)
+    ops._append_ops(None, value, binding, start + dt.timedelta(minutes=1), ops._calendar())
+
+
+@pytest.mark.parametrize("offset,reason,code", [
+    (-301, "outside_window", 0),
+    (60, "already_attempted", 0),
+    (300, "prior_failure", 1),
+    (600, "unconfirmed_attempt", 1),
+])
+def test_standby_preserves_exact_checkpoint_and_never_contacts_sources_or_publishes(
+    monkeypatch, tmp_path, capsys, offset, reason, code,
+):
+    start = START + dt.timedelta(seconds=offset)
+    previous = ()
+    if reason in ("already_attempted", "prior_failure"):
+        raw = admitted(*event(failed="publication" if reason == "prior_failure" else None))
+    else:
+        raw = ops.journal.encode(ops.journal.new_journal(), observed_at=ops._clock(start))
+        if reason == "unconfirmed_attempt":
+            previous = (END,)
+    store = ops.artifact_store.Context(IDENTITY, 1, raw, None, previous)
+    output_path = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_path))
+    monkeypatch.setenv("OVERSEAS_JOURNAL_CHECK_ONLY", "false")
+    monkeypatch.setattr(ops, "_identity", lambda: {**IDENTITY, "run_id": IDENTITY["run_id"] + 1})
+    monkeypatch.setattr(ops, "_now", lambda: start)
+    monkeypatch.setattr(ops, "_read_ops_history", lambda identity, *, check_only: (store, raw))
+    calls = []
+
+    def save(base, actual, data, *, checkpoint):
+        assert actual is store and data == raw
+        calls.append(checkpoint)
+        return {"checkpoint": checkpoint, "event_recorded": False}
+
+    monkeypatch.setattr(ops, "_publish_ops", save)
+    for name in ("_publish_financial", "_dispatch", "_append_ops"):
+        monkeypatch.setattr(ops, name, lambda *args: pytest.fail("standby reached business logic"))
+    monkeypatch.setattr(ops.producer, "run_pipeline", lambda **kwargs: pytest.fail("no provider"))
+    assert ops.run() == code
+    assert calls == ["restored"] and not output_path.exists()
+    output = json.loads(capsys.readouterr().out)
+    assert output["reason"] == reason and output["event_recorded"] is False
+
+
+def test_only_a_real_clock_can_open_today_and_a_manual_event_does_not_consume_it():
+    raw = admitted(*event(start=START - dt.timedelta(minutes=10), mode="manual"))
+    assert ops._standby_reason(START - dt.timedelta(minutes=5), raw, (START - dt.timedelta(days=1),)) is None
+    assert ops._standby_reason(START + dt.timedelta(days=4), raw, ()) == "outside_window"
+    # Apply the observed 22–24 December delays to the 06:53 wake-up, never to a forecast.
+    for minutes in (476, 459, 461):
+        arrival = START.replace(hour=22, minute=53) - dt.timedelta(days=1) + dt.timedelta(minutes=minutes)
+        assert ops._standby_reason(arrival, raw, ()) is None
+        assert ops.producer.build_run_context(arrival, run_mode="scheduled")["prediction_window_status"] == "open"
+
+
+def test_equal_queue_delays_across_the_four_triggers_allow_one_attempt_per_real_date():
+    raw = ops.journal.encode(ops.journal.new_journal(), observed_at=ops._clock(START))
+    for delay in range(0, 13 * 60 + 1):
+        arrivals = [
+            START.replace(hour=18, minute=53) - dt.timedelta(days=1),
+            START.replace(hour=22, minute=53) - dt.timedelta(days=1),
+            START.replace(hour=2, minute=53),
+            START,
+        ]
+        arrivals = [clock + dt.timedelta(minutes=delay) for clock in arrivals]
+        eligible = [clock for clock in arrivals if ops._standby_reason(clock, raw, ()) is None]
+        assert eligible and eligible[0].astimezone(ops.producer.CST).date() == START.date()
+        assert START - dt.timedelta(minutes=5) <= eligible[0] <= START + dt.timedelta(hours=4)
+        attempted = admitted(*event(start=eligible[0]))
+        for later in arrivals[arrivals.index(eligible[0]) + 1:]:
+            assert ops._standby_reason(later, attempted, ()) in ("outside_window", "already_attempted")
+
+
+def test_unsupported_year_and_full_history_do_not_authorize_calendar_extension(monkeypatch):
+    monkeypatch.setattr(ops.journal, "MAX_EVENTS", 2)
+    value, binding = event(start=START)
+    with pytest.raises(ops.OpsError, match="calendar_unsupported"):
+        ops._append_ops(None, value, binding, END, "a" * 64)
 
 
 def test_preexisting_financial_index_stops_financial_add(monkeypatch):
@@ -466,7 +558,10 @@ def runner_mock(monkeypatch, tmp_path, *, fail=None, effective=1, audited=1, aud
     monkeypatch.setattr(ops.auditor, "REPORT", tmp_path / "audit.json")
     monkeypatch.setattr(ops.exporter, "DEFAULT_OUTPUT", tmp_path / "evidence.json")
     monkeypatch.setattr(ops, "_identity", lambda: IDENTITY.copy())
-    monkeypatch.setattr(ops, "_read_ops_history", lambda identity, *, check_only: (None, None))
+    store = ops.artifact_store.Context(IDENTITY, 1, b"", None)
+    state = ops.journal.encode(ops.journal.new_journal(), observed_at=ops._clock(START))
+    monkeypatch.setattr(ops, "_read_ops_history", lambda identity, *, check_only: (store, state))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "step-output"))
     monkeypatch.setenv("OVERSEAS_JOURNAL_CHECK_ONLY", "false")
     monkeypatch.setenv("FUND_API_BASE", "https://synthetic.invalid")
     # Deterministic real-occurrence-shaped fixture, not a live natural window.
@@ -508,7 +603,7 @@ def runner_mock(monkeypatch, tmp_path, *, fail=None, effective=1, audited=1, aud
         if checkpoint == "restored":
             return {"checkpoint": checkpoint, "event_recorded": False}
         calls.append("ops")
-        assert prior is None
+        assert prior is store
         persisted.append((base, ops.journal.decode(raw, observed_at=ops._clock(END))))
         return "d" * 40
     monkeypatch.setattr(ops.producer, "run_pipeline", pipeline)
@@ -555,6 +650,7 @@ def test_whole_runner_stage_failure_uses_known_fixed_receipt_and_separate_ops(mo
 def test_whole_runner_native_and_audit_counts_are_independent(monkeypatch, tmp_path, effective, audited, errors, outcome, status):
     calls, persisted = runner_mock(monkeypatch, tmp_path, effective=effective, audited=audited, audit_errors=errors)
     assert ops.run() == status
+    assert (tmp_path / "step-output").read_text().splitlines() == ["business_attempt=true"]
     value = persisted[0][1]["events"][0]
     assert value["outcome"] == outcome
     assert value["started_at"] == "2026-10-13T06:35:00Z"

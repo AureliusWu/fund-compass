@@ -27,6 +27,21 @@
 
 实际验收至少新建两次独立 check-only dispatch：第一轮核固定 seed，第二轮必须从第一轮实际 Artifact 恢复；两轮 journal SHA/字节数/事件数应完全相同。两轮成功只证明该真实存储载体/读取链，不证明自然定时或金融数据恢复。最后独立核远端仍只有 main，部署暂停，再恢复原自然 schedule。
 
+## 2026-12-24 调度与审计
+
+[第 123 次](https://github.com/AureliusWu/fund-compass/actions/runs/50841144389)跨日，未写预测。[第 124 次](https://github.com/AureliusWu/fund-compass/actions/runs/51083066028)和[第 125 次](https://github.com/AureliusWu/fund-compass/actions/runs/51353182884)分别延迟 476.60 和 459.38 分钟。两次均取得 3 份详情、21 条行情，3 份详情均为 `axis_base_ahead`。目标净值已经公布，禁止补预测。最后有效预测均超过 96 小时，独立审计拒绝发布。原日志保留这些结果。
+
+[第 126 次](https://github.com/AureliusWu/fund-compass/actions/runs/51602767611)在切换前自然完成，北京时间 22:16:50 采集，延迟 461.83 分钟。三只基金同样已公布目标净值，未写预测或结算，原失败事件保留。逐份复核第 121～126 次工件的 ZIP 摘要、封套和前序日志。切换采用最后一次工件 `17774084394`，ZIP 的 SHA-256 为 `829bf7438a9dca4a08708406e61875e34485135a0c1ed8101d8141d6932759d0`，原文 11,703 字节，共 25 条事件。边界取第 126 次结束后一秒。
+
+[GitHub 定时事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)可能延迟，也可能丢失。保留原 UTC 06:35，在同一工作流中增加北京时间工作日 02:53、06:53、10:53 的唤醒机会。不等待占用运行器，也不根据过去的延迟倒推观测时刻。每次都先按连续编号还原上次日志，再用当前真实时间判断。
+
+1. 北京时间 14:30 前或周末只保留 `restored`，不写业务事件或金融工件。工作日的第一个合格触发沿用原生 14:35 观测基准、交易日历、目标日与已知净值检查。14:35 后超过 45 分钟仍标为同日晚到。
+2. 当日已有定时事件时不重新采集。前次失败仍报错，终态不明且可能已写入时阻止再次发送。手动只读检查不占用交易日。未触发的日期不补事件，`standby` 不代表预测成功。
+3. 本轮使用[独立切换清单](archive/overseas-journal-cutover-20261224.json)和[原始累计字节](archive/overseas-run-journal-20261224.json)。启用前核对前序运行、工件摘要和四个 Git blob。新边界前两次必须使用 `journal_check_only=true`，按前述规程验收。旧清单与历史日志不改。
+4. 增加唤醒次数后，按连续的 120 天区间读取完整历史，每段最多四页，每页 100 次，最多四段，仍共享 30 秒总预算。服务器时间按秒划分，跨段重号、缺前序或超限拒绝。交易日期与事件各保留 366 条上限，触达任一边界前须重新审核归档。
+
+三条计算路径按[上交所 2027 年休市通知](https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml)加入 2027 年工作日休市日期。日历仅用于境内基金净值归属，海外行情仍须单独证明目标日期。2028 年尚未纳入。
+
 ## 故障和保留期
 
 GitHub Artifact 不是永久灾备，过期或删除的 Artifact 可能完全不出现在 API 中。缺失前序或编号缺口必须停，不循环下载/上传、不改账号/源、不自动重置。保留原 run/Artifact/错误，按固定 archive/bundle 与可用累计 Artifact 另做显式、审查后的新 cutover；不能伪造事件。协议四文件改变同样需要审查存储迁移，不能随手改 manifest OID 洗掉不兼容历史。

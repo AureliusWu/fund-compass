@@ -2,7 +2,11 @@ name: overseas-accuracy
 
 on:
   schedule:
+    # Keep 14:35 Beijing time. Earlier wake-ups account for variable queue
+    # delays. Only a real, eligible first attempt can observe each day.
     - cron: '35 6 * * 1-5'
+    - cron: '53 2,6,10 * * 1-5'
+      timezone: 'Asia/Shanghai'
   workflow_dispatch:
     inputs:
       journal_check_only:
@@ -59,7 +63,7 @@ jobs:
           overwrite: false
           retention-days: 90
       - uses: actions/upload-artifact@v7
-        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}
+        if: ${{ always() && steps.overseas.outputs.business_attempt == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}
         with:
           name: overseas-accuracy-${{ github.run_number }}
           path: |

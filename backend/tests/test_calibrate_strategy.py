@@ -1,3 +1,4 @@
+from email.message import Message
 import http.client
 import importlib.util
 import json
@@ -168,9 +169,59 @@ def test_readiness_rejects_redirects_and_denials_without_retry(monkeypatch, stat
         raise urllib.error.HTTPError(req.full_url, status, "private", {}, None)
 
     monkeypatch.setattr(module.OUTCOME_OPENER, "open", reject)
-    with pytest.raises(RuntimeError, match="^API readiness request rejected$"):
+    with pytest.raises(RuntimeError, match=rf"^API readiness request rejected \(HTTP {status}\)$"):
         module.wait_for_api()
     assert calls == [None]
+
+
+@pytest.mark.parametrize(("status", "headers", "seconds"), [
+    (425, {}, 5), (520, {}, 5), (522, {}, 5), (524, {}, 5),
+    (503, {"Retry-After": "35"}, 35), (429, {"Retry-After": "45"}, 45),
+    (429, {"Retry-After": "Thu, 01 Jan 1970 00:01:00 GMT"}, 60),
+])
+def test_public_readiness_recovers_within_budget_without_private_headers(monkeypatch, capsys, status, headers, seconds):
+    calls, delays = [], []
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://private-host.test")
+    monkeypatch.setattr(module, "PRIVATE_READ_TOKEN", "not-for-this-request")
+    monkeypatch.setattr(module.time, "time", lambda: 0.0)
+    monkeypatch.setattr(module.time, "sleep", delays.append)
+
+    def open_url(req, timeout):
+        calls.append((req.full_url, req.get_header("Authorization")))
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(req.full_url, status, "sensitive reason", headers, None)
+        return FakeResponse(READY)
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", open_url)
+    module.wait_for_api()
+    assert calls == [("https://private-host.test/api/health", None)] * 2
+    assert delays == [seconds]
+    output = capsys.readouterr().out
+    assert f"HTTP {status}, retry in {seconds}s" in output
+    assert not any(word in output for word in ("private-host", "sensitive", "not-for-this-request"))
+
+
+@pytest.mark.parametrize("value", ["210", "0" * 81, "9" * 12, "3.5", "-2", "not-a-date", "２", "multiple"])
+def test_readiness_never_shortens_or_guesses_a_server_delay(monkeypatch, capsys, value):
+    headers = Message()
+    if value == "multiple":
+        headers["Retry-After"] = "10"
+        headers["Retry-After"] = "20"
+    else:
+        headers["Retry-After"] = value
+    monkeypatch.setattr(module, "FUND_API_BASE", "https://private-host.test")
+    monkeypatch.setattr(module.time, "sleep", lambda _: pytest.fail("unexpected retry"))
+    calls = []
+
+    def reject(req, timeout):
+        calls.append(req.get_header("Authorization"))
+        raise urllib.error.HTTPError(req.full_url, 429, "sensitive reason", headers, None)
+
+    monkeypatch.setattr(module.OUTCOME_OPENER, "open", reject)
+    with pytest.raises(RuntimeError, match=r"^API readiness unavailable within retry budget \(HTTP 429\)$"):
+        module.wait_for_api()
+    assert calls == [None]
+    assert capsys.readouterr().out == ""
 
 
 @pytest.mark.parametrize("body", [
