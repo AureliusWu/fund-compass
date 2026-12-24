@@ -3,11 +3,13 @@ import copy
 import datetime as dt
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 spec = importlib.util.spec_from_file_location(
     "prediction_diagnostics_accuracy", ROOT / "tools" / "overseas_accuracy.py"
 )
@@ -81,7 +83,7 @@ def test_supported_axis_success_preserves_original_result():
 
 def test_unknown_calendar_remains_rejected():
     counts = {}
-    assert accuracy.resolve_prediction_axis(detail(), "2027-07-10", reason_counts=counts) is None
+    assert accuracy.resolve_prediction_axis(detail(), "2028-07-10", reason_counts=counts) is None
     assert counts == {"axis_date_or_calendar_invalid": 1}
 
 

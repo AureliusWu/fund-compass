@@ -132,7 +132,7 @@ def _calendar():
         if type(module.BUILTIN_NON_TRADING_DATES) is not set or type(module.NON_TRADING_DATES) is not set:
             raise OpsError("calendar_unsupported")
         dates = module.BUILTIN_NON_TRADING_DATES | module.NON_TRADING_DATES
-        if len(dates) > journal.MAX_EVENTS or module.SUPPORTED_CALENDAR_YEARS != {2025, 2026}:
+        if len(dates) > journal.MAX_EVENTS or module.SUPPORTED_CALENDAR_YEARS != {2025, 2026, 2027}:
             raise OpsError("calendar_unsupported")
         for value in dates:
             if type(value) is not str:
@@ -146,7 +146,7 @@ def _calendar():
         values.append(dates)
     if not values[0] == values[1] == values[2]:
         raise OpsError("calendar_unsupported")
-    raw = json.dumps({"years": [2025, 2026], "closed": sorted(values[0]),
+    raw = json.dumps({"years": [2025, 2026, 2027], "closed": sorted(values[0]),
                       "schedule": "06:35Z", "early_minutes": 5, "late_minutes": 45},
                      sort_keys=True, separators=(",", ":")).encode("ascii")
     return hashlib.sha256(raw).hexdigest()
@@ -297,13 +297,15 @@ def _append_ops(raw, event, binding, now, calendar_sha):
         raw = journal.encode(journal.new_journal(), observed_at=_clock(now))
     raw = journal.append(raw, event, binding=binding, observed_at=_clock(now))
     today = now.astimezone(producer.CST).date()
-    if today < OBSERVATION_START or (today - OBSERVATION_START).days >= journal.MAX_EVENTS:
+    if today < OBSERVATION_START or (today - OBSERVATION_START).days >= 2 * journal.MAX_EVENTS:
         raise OpsError("calendar_unsupported")
     dates = []
     for offset in range((today - OBSERVATION_START).days + 1):
         date = OBSERVATION_START + dt.timedelta(days=offset)
         earliest = dt.datetime.combine(date, dt.time(6, 35, tzinfo=UTC)) - dt.timedelta(minutes=5)
         if now >= earliest and date.year in producer.SUPPORTED_CALENDAR_YEARS and producer.is_fund_trading_day(date):
+            if len(dates) >= journal.MAX_EVENTS:
+                raise OpsError("calendar_unsupported")
             dates.append(date.isoformat())
     summary = journal.summarize(raw, observed_at=_clock(now), expected_dates=tuple(dates), calendar_sha256=calendar_sha)
     return raw, summary
@@ -318,6 +320,23 @@ def _publish_ops(base, context, raw, *, checkpoint="terminal"):
     if _head() != base or _remote_head() != base:
         raise OpsError("publication_failed")
     return result
+
+
+def _standby_reason(start, history, previous):
+    """A wake-up is not a financial observation. Never reconstruct an earlier clock."""
+    local = start.astimezone(producer.CST)
+    if local.weekday() >= 5 or local.time() < dt.time(14, 30):
+        return "outside_window"
+    events = journal.decode(history, observed_at=_clock(start))["events"]
+    for event in reversed(events):
+        if event["date"] == local.date().isoformat() and event["mode"] == "scheduled":
+            return "already_attempted" if event["workflow_status"] == "succeeded" else "prior_failure"
+    # A failed run may have pushed main before losing its terminal checkpoint.
+    # Don't send again, even across an intervening manual check or another wake-up.
+    opened = dt.datetime.combine(local.date(), dt.time(14, 30), tzinfo=producer.CST)
+    if any(end >= opened for end in previous):
+        return "unconfirmed_attempt"
+    return None
 
 
 def run():
@@ -335,6 +354,15 @@ def run():
         return 0
     calendar_sha = _calendar()
     start = _now()
+    if identity["mode"] == "scheduled":
+        standby = _standby_reason(start, history, context_store.failed_schedule_ends)
+        if standby:
+            print(json.dumps({"status": "standby", "reason": standby, "started_at": _clock(start),
+                              **restored}, sort_keys=True, allow_nan=False))
+            return 1 if standby in ("prior_failure", "unconfirmed_attempt") else 0
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+            stream.write("business_attempt=true\n")
     context = producer.build_run_context(start, run_mode=identity["mode"], schedule_time="14:35",
                                          early_minutes=5, late_minutes=45)
     stages = dict.fromkeys(STAGES, "skipped")

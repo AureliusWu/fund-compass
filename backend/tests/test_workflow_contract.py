@@ -123,6 +123,8 @@ def _overseas_job() -> dict:
         "python tools/record_overseas_ops.py",
     ]
     trigger = parsed.get("on", parsed.get(True))
+    assert trigger["schedule"] == [{"cron": "35 6 * * 1-5"},
+                                   {"cron": "53 2,6,10 * * 1-5", "timezone": "Asia/Shanghai"}]
     assert trigger["workflow_dispatch"]["inputs"]["journal_check_only"] == {
         "description": "Restore and republish the unchanged public journal only (no producer/financial event)",
         "type": "boolean", "required": False, "default": False}
@@ -136,7 +138,7 @@ def _overseas_job() -> dict:
         "name": "overseas-public-journal-${{ github.run_id }}-${{ github.run_attempt }}",
         "path": "${{ runner.temp }}/overseas-ops/overseas-run-journal.json",
         "if-no-files-found": "error", "overwrite": False, "retention-days": 90}
-    assert uploads[1]["if"] == "${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}"
+    assert uploads[1]["if"] == "${{ always() && steps.overseas.outputs.business_attempt == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}"
     return job
 
 
@@ -724,7 +726,7 @@ def test_overseas_workflow_exports_the_audited_backend_evidence_artifact() -> No
     job = _overseas_job()
     uploads = [step for step in job["steps"] if step.get("uses") == "actions/upload-artifact@v7"]
     assert len(uploads) == 2 and uploads[0]["if"] == "always()"
-    assert uploads[1]["if"] == "${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}"
+    assert uploads[1]["if"] == "${{ always() && steps.overseas.outputs.business_attempt == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.journal_check_only) }}"
     runner_step = next(step for step in job["steps"] if "run" in step)
     assert job["steps"].index(runner_step) < job["steps"].index(uploads[0]) < job["steps"].index(uploads[1])
     assert uploads[1]["with"]["path"].splitlines() == [
