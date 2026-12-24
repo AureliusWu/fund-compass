@@ -29,7 +29,7 @@ PRIVATE = 'synthetic-private-marker-no-output'
 PINS = {
     'turso_scope_packet.py': '5d37c2df98a73ec4fdda654adffb876b14bedd1e67a800cad4a95d886fa73fae',
     'turso_scope_response.py': '313078fceff4c093cdc92181d5d888278d3c815bfeb818fe464ea56e533de7de',
-    'turso_scope_snapshot.py': '78d0801fba7e78bd8b72a909c8bdb2acee5e8f4a7d63e038f543ed02df4faa0d',
+    'turso_scope_snapshot.py': 'f648c2999f75ebabfeb5f4233048d5dfb3e5677e74f98c488e0db9cdda0168c7',
     'turso_scope_upgrade.py': '08d7d530f188f7764f3cc6959d1d77ad054adaa57a6d317277f9d49e2cfd8a1c',
     'turso_scope_reconcile.py': '72535b43e7e1f11831343c2a021fe65f2aac89954a4381d6b213b1ef422e51bf',
 }
