@@ -553,12 +553,16 @@ def capture_scope_snapshot(*, candidate_origin: str, token: str, transport: Snap
             optimizer_statistics=optimizer_statistics, operational_objects=operational_tables)
         body, names, columns, tables, commit_index = _plan(reference, query_mode_profile)
         body = offline._json_bytes(body)
-        budget.check()
+        # Clock ticks can repeat and floating-point deadline arithmetic can
+        # round the difference above the caller's original timeout.
+        remaining = min(timeout_seconds, budget.deadline - time.monotonic())
+        if remaining <= 0:
+            _fail("capture_time_limit")
         sending = True
         try:
             response = transport.send(url=origin + "/v3/pipeline",
                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-                body=body, timeout_seconds=max(0.001, budget.deadline - time.monotonic()),
+                body=body, timeout_seconds=remaining,
                 max_attempts=1, allow_redirects=False, stream=True)
             if type(response.status_code) is not int or response.status_code != 200:
                 _fail("capture_http_failed")

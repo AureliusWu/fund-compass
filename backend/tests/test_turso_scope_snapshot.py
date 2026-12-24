@@ -198,6 +198,43 @@ def run(transport, **kwargs):
     return capture.capture_scope_snapshot(candidate_origin=ORIGIN, token=TOKEN, transport=transport, **kwargs)
 
 
+@pytest.mark.parametrize(("tick", "limit"), [(2033.001, 30.0), (2047.95, 0.1), (1024.0, 0.0005)])
+def test_transport_timeout_never_exceeds_caller_limit_on_a_coarse_clock(source, monkeypatch, tick, limit):
+    # A single clock tick can span setup and dispatch. Adding a deadline across
+    # 2048 seconds and subtracting the start again can overstate the budget.
+    transport = SQLiteHrana(source())
+    monkeypatch.setattr(capture.time, "monotonic", lambda: tick)
+    with run(transport, timeout_seconds=limit):
+        assert len(transport.calls) == 1
+        assert 0 < transport.calls[0]["timeout_seconds"] <= limit
+    assert transport.closed
+
+
+@pytest.mark.parametrize("elapsed", [0.75, 1.0])
+def test_snapshot_planning_spends_the_original_budget_before_send(source, monkeypatch, elapsed):
+    transport = SQLiteHrana(source())
+    plan = capture._plan
+    now = 127.5
+
+    def timed_plan(*args, **kwargs):
+        nonlocal now
+        planned = plan(*args, **kwargs)
+        now += elapsed
+        return planned
+
+    monkeypatch.setattr(capture.time, "monotonic", lambda: now)
+    monkeypatch.setattr(capture, "_plan", timed_plan)
+    if elapsed == 1.0:
+        with pytest.raises(capture.SnapshotError, match="^capture_time_limit$"):
+            run(transport, timeout_seconds=1.0)
+        assert not transport.calls
+        transport.close()
+    else:
+        with run(transport, timeout_seconds=1.0):
+            assert transport.calls[0]["timeout_seconds"] == 1.0 - elapsed
+        assert transport.closed
+
+
 def step_index(body, fragment):
     if fragment == "PRAGMA query_only":
         return next(index for index, item in enumerate(body["requests"][0]["batch"]["steps"])
