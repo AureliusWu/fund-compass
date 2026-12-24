@@ -204,14 +204,14 @@ def test_only_a_real_clock_can_open_today_and_a_manual_event_does_not_consume_it
     raw = admitted(*event(start=START - dt.timedelta(minutes=10), mode="manual"))
     assert ops._standby_reason(START - dt.timedelta(minutes=5), raw, (START - dt.timedelta(days=1),)) is None
     assert ops._standby_reason(START + dt.timedelta(days=4), raw, ()) == "outside_window"
-    # Apply the observed 22/23 December delays to the 06:53 wake-up, never to a forecast.
-    for minutes in (476, 459):
+    # Apply the observed 22–24 December delays to the 06:53 wake-up, never to a forecast.
+    for minutes in (476, 459, 461):
         arrival = START.replace(hour=22, minute=53) - dt.timedelta(days=1) + dt.timedelta(minutes=minutes)
         assert ops._standby_reason(arrival, raw, ()) is None
         assert ops.producer.build_run_context(arrival, run_mode="scheduled")["prediction_window_status"] == "open"
 
 
-def test_no_future_knowledge_after_a_late_trigger_and_only_one_attempt_per_real_date():
+def test_equal_queue_delays_across_the_four_triggers_allow_one_attempt_per_real_date():
     raw = ops.journal.encode(ops.journal.new_journal(), observed_at=ops._clock(START))
     for delay in range(0, 13 * 60 + 1):
         arrivals = [

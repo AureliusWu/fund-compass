@@ -31,6 +31,8 @@
 
 [第 123 次](https://github.com/AureliusWu/fund-compass/actions/runs/50841144389)跨日，未写预测。[第 124 次](https://github.com/AureliusWu/fund-compass/actions/runs/51083066028)和[第 125 次](https://github.com/AureliusWu/fund-compass/actions/runs/51353182884)分别延迟 476.60 和 459.38 分钟。两次均取得 3 份详情、21 条行情，3 份详情均为 `axis_base_ahead`。目标净值已经公布，禁止补预测。最后有效预测均超过 96 小时，独立审计拒绝发布。原日志保留这些结果。
 
+[第 126 次](https://github.com/AureliusWu/fund-compass/actions/runs/51602767611)在切换前自然完成，北京时间 22:16:50 采集，延迟 461.83 分钟。三只基金同样已公布目标净值，未写预测或结算，原失败事件保留。逐份复核第 121～126 次工件的 ZIP 摘要、封套和前序日志。切换采用最后一次工件 `17774084394`，ZIP 的 SHA-256 为 `829bf7438a9dca4a08708406e61875e34485135a0c1ed8101d8141d6932759d0`，原文 11,703 字节，共 25 条事件。边界取第 126 次结束后一秒。
+
 [GitHub 定时事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)可能延迟，也可能丢失。保留原 UTC 06:35，在同一工作流中增加北京时间工作日 02:53、06:53、10:53 的唤醒机会。不等待占用运行器，也不根据过去的延迟倒推观测时刻。每次都先按连续编号还原上次日志，再用当前真实时间判断。
 
 1. 北京时间 14:30 前或周末只保留 `restored`，不写业务事件或金融工件。工作日的第一个合格触发沿用原生 14:35 观测基准、交易日历、目标日与已知净值检查。14:35 后超过 45 分钟仍标为同日晚到。

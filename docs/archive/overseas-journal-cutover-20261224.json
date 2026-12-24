@@ -2,10 +2,10 @@
   "profile": "overseas-ops-recovery-cutover-1",
   "repository": "AureliusWu/fund-compass",
   "workflow_id": 310460010,
-  "cutover_utc": "2026-12-23T14:16:04Z",
+  "cutover_utc": "2026-12-24T14:17:07Z",
   "legacy_tip": "3ad4ba29ce7eeb1333f37bc657373b596ff41d7a",
-  "legacy_last_run_number": 125,
-  "seed_sha256": "a52664b39c92551f517c24043961c48b23a6c67f52b796420d3184907d733770",
+  "legacy_last_run_number": 126,
+  "seed_sha256": "434475aed23ad5202e6b84c5132cdcb78572bea939fe90d3c2a20d40f7f4b031",
   "protocol_blobs": {
     "tools/overseas_journal_artifact.py": "477e8f37a7d79d76a9d49d5f85181be39e2618fd",
     "tools/record_overseas_ops.py": "4fa37a5aa2fa9793adb60353da9f6dbb6095243d",

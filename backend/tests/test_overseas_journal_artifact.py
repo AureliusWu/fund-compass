@@ -550,15 +550,15 @@ def test_adopted_recovery_seed_binds_exact_protocol_and_preserves_previous_recor
     assert len(prior_events) == 21 and len(prior) == 9900
     assert hashlib.sha256(prior).hexdigest() == "d5cefbf093e9b8bfae2daca0ca1a0ed4846e3ff5b0d375150bd5cf5744d3fb8b"
     assert events[:len(prior_events)] == prior_events
-    assert [e["run_id"] for e in events[21:24]] == [50841144389, 51083066028, 51353182884]
-    assert [e["outcome"] for e in events[21:24]] == ["skipped", "zero_effective", "zero_effective"]
+    assert [e["run_id"] for e in events[21:25]] == [50841144389, 51083066028, 51353182884, 51602767611]
+    assert [e["outcome"] for e in events[21:25]] == ["skipped"] + ["zero_effective"] * 3
     # Most recent independently verified Actions checkpoint.
-    assert document["legacy_last_run_number"] == 125
-    assert document["cutover_utc"] == "2026-12-23T14:16:04Z"
+    assert document["legacy_last_run_number"] == 126
+    assert document["cutover_utc"] == "2026-12-24T14:17:07Z"
     assert document["legacy_tip"] == "3ad4ba29ce7eeb1333f37bc657373b596ff41d7a"
-    assert document["seed_sha256"] == "a52664b39c92551f517c24043961c48b23a6c67f52b796420d3184907d733770"
-    assert len(events) == 24 and len(raw) == 11252
-    assert events[-1]["run_id"] == 51353182884
+    assert document["seed_sha256"] == "434475aed23ad5202e6b84c5132cdcb78572bea939fe90d3c2a20d40f7f4b031"
+    assert len(events) == 25 and len(raw) == 11703
+    assert events[-1]["run_id"] == 51602767611
     for path, sha in document["protocol_blobs"].items():
         body = (ROOT / path).read_bytes().replace(b"\r\n", b"\n")
         header = f"blob {len(body)}\x00".encode("ascii")
