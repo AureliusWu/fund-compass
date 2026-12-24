@@ -202,8 +202,10 @@ def run(transport, **kwargs):
 def test_transport_timeout_never_exceeds_caller_limit_on_a_coarse_clock(source, monkeypatch, tick, limit):
     # A single clock tick can span setup and dispatch. Adding a deadline across
     # 2048 seconds and subtracting the start again can overstate the budget.
-    transport = SQLiteHrana(source())
+    # The SQLite source also owns a deadline. Start it on the same clock,
+    # regardless of the test machine's uptime.
     monkeypatch.setattr(capture.time, "monotonic", lambda: tick)
+    transport = SQLiteHrana(source())
     with run(transport, timeout_seconds=limit):
         assert len(transport.calls) == 1
         assert 0 < transport.calls[0]["timeout_seconds"] <= limit
@@ -212,7 +214,6 @@ def test_transport_timeout_never_exceeds_caller_limit_on_a_coarse_clock(source, 
 
 @pytest.mark.parametrize("elapsed", [0.75, 1.0])
 def test_snapshot_planning_spends_the_original_budget_before_send(source, monkeypatch, elapsed):
-    transport = SQLiteHrana(source())
     plan = capture._plan
     now = 127.5
 
@@ -224,6 +225,7 @@ def test_snapshot_planning_spends_the_original_budget_before_send(source, monkey
 
     monkeypatch.setattr(capture.time, "monotonic", lambda: now)
     monkeypatch.setattr(capture, "_plan", timed_plan)
+    transport = SQLiteHrana(source())
     if elapsed == 1.0:
         with pytest.raises(capture.SnapshotError, match="^capture_time_limit$"):
             run(transport, timeout_seconds=1.0)
