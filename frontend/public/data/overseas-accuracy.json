@@ -5,7 +5,7 @@
     "applied_at": "2026-08-13T13:46:49+08:00",
     "legacy_records_retained": 17
   },
-  "updated_at": "2026-12-22T00:03:14+08:00",
+  "updated_at": "2026-12-25T17:34:33+08:00",
   "summary": {
     "539002": {
       "samples": 28,
@@ -32,7 +32,7 @@
         "bias": 0.166,
         "direction_accuracy": 90.0
       },
-      "pending": 0,
+      "pending": 1,
       "stale": 1,
       "legacy_misaligned": 6,
       "model_version": "v1-2026q1-holdings"
@@ -62,7 +62,7 @@
         "bias": 0.312,
         "direction_accuracy": 75.0
       },
-      "pending": 0,
+      "pending": 1,
       "stale": 0,
       "legacy_misaligned": 5,
       "model_version": "v1-2026q1-style"
@@ -92,7 +92,7 @@
         "bias": -0.003,
         "direction_accuracy": 80.0
       },
-      "pending": 0,
+      "pending": 1,
       "stale": 1,
       "legacy_misaligned": 6,
       "model_version": "v1-2026q1-holdings"
@@ -6429,7 +6429,7 @@
       },
       "model_label": "2026Q1重仓穿透模型",
       "fallback_used": false,
-      "waiting_days": 64,
+      "waiting_days": 67,
       "settlement_note": "超过 7 天仍无对应净值，不自动顺延配对"
     },
     {
@@ -6596,7 +6596,7 @@
       },
       "model_label": "2026Q1重仓穿透模型",
       "fallback_used": false,
-      "waiting_days": 64,
+      "waiting_days": 67,
       "settlement_note": "超过 7 天仍无对应净值，不自动顺延配对"
     },
     {
@@ -7491,41 +7491,322 @@
       "absolute_error": 0.6634,
       "direction_hit": true,
       "settled_at": "2026-11-10T00:48:18+08:00"
+    },
+    {
+      "code": "539002",
+      "name": "建信新兴市场混合(QDII)A",
+      "prediction_date": "2026-12-25",
+      "target_nav_date": "2026-12-24",
+      "base_nav_date": "2026-12-23",
+      "base_nav": 1.775,
+      "predicted_nav": 1.7672,
+      "model_version": "v1-2026q1-holdings",
+      "observed_at": "2026-12-25T17:34:33+08:00",
+      "quote_time": "2026-12-24 13:02:55",
+      "scheduled_for": "2026-12-25T14:35+08:00",
+      "delay_minutes": 179.55,
+      "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
+      "alignment_version": "observation-target-v2",
+      "status": "pending",
+      "raw_change": -0.439443,
+      "predicted_change": -0.4394,
+      "coverage": 64.33,
+      "features": {
+        "usTSM": -0.5,
+        "usNVDA": 0.72,
+        "usEWY": -0.51,
+        "usAVGO": -0.32,
+        "usSNDK": 0.17,
+        "usGLW": -1.82,
+        "usWDC": -0.79,
+        "usLITE": -1.81,
+        "usMPWR": -0.99
+      },
+      "feature_evidence": {
+        "usTSM": {
+          "change": -0.5,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "TSM.N"
+        },
+        "usNVDA": {
+          "change": 0.72,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "NVDA.OQ"
+        },
+        "usEWY": {
+          "change": -0.51,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote"
+        },
+        "usAVGO": {
+          "change": -0.32,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "AVGO.OQ"
+        },
+        "usSNDK": {
+          "change": 0.17,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "SNDK.OQ"
+        },
+        "usGLW": {
+          "change": -1.82,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "GLW.N"
+        },
+        "usWDC": {
+          "change": -0.79,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "WDC.OQ"
+        },
+        "usLITE": {
+          "change": -1.81,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "LITE.OQ"
+        },
+        "usMPWR": {
+          "change": -0.99,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "MPWR.OQ"
+        }
+      },
+      "model_label": "2026Q1重仓穿透模型",
+      "fallback_used": false,
+      "waiting_days": 1,
+      "settlement_note": "等待同一归属日净值公布"
+    },
+    {
+      "code": "012920",
+      "name": "易方达全球成长精选混合(QDII)人民币A",
+      "prediction_date": "2026-12-25",
+      "target_nav_date": "2026-12-24",
+      "base_nav_date": "2026-12-23",
+      "base_nav": 3.1531,
+      "predicted_nav": 3.101,
+      "model_version": "v1-2026q1-style",
+      "observed_at": "2026-12-25T17:34:33+08:00",
+      "quote_time": "2026-12-24 13:02:55",
+      "scheduled_for": "2026-12-25T14:35+08:00",
+      "delay_minutes": 179.55,
+      "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
+      "alignment_version": "observation-target-v2",
+      "status": "pending",
+      "raw_change": -1.651907,
+      "predicted_change": -1.6519,
+      "coverage": 33.98,
+      "features": {
+        "usTSM": -0.5,
+        "usLITE": -1.81,
+        "usGLW": -1.82,
+        "usAXTI": -3.8,
+        "usTSEM": -3.71,
+        "usGOOGL": 1.21
+      },
+      "feature_evidence": {
+        "usTSM": {
+          "change": -0.5,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "TSM.N"
+        },
+        "usLITE": {
+          "change": -1.81,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "LITE.OQ"
+        },
+        "usGLW": {
+          "change": -1.82,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "GLW.N"
+        },
+        "usAXTI": {
+          "change": -3.8,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "AXTI.OQ"
+        },
+        "usTSEM": {
+          "change": -3.71,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "TSEM.OQ"
+        },
+        "usGOOGL": {
+          "change": 1.21,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "GOOGL.OQ"
+        }
+      },
+      "model_label": "2026Q1重仓穿透模型",
+      "fallback_used": true,
+      "waiting_days": 1,
+      "settlement_note": "等待同一归属日净值公布"
+    },
+    {
+      "code": "018147",
+      "name": "建信新兴市场混合(QDII)C",
+      "prediction_date": "2026-12-25",
+      "target_nav_date": "2026-12-24",
+      "base_nav_date": "2026-12-23",
+      "base_nav": 1.744,
+      "predicted_nav": 1.7363,
+      "model_version": "v1-2026q1-holdings",
+      "observed_at": "2026-12-25T17:34:33+08:00",
+      "quote_time": "2026-12-24 13:02:55",
+      "scheduled_for": "2026-12-25T14:35+08:00",
+      "delay_minutes": 179.55,
+      "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
+      "alignment_version": "observation-target-v2",
+      "status": "pending",
+      "raw_change": -0.439443,
+      "predicted_change": -0.4394,
+      "coverage": 64.33,
+      "features": {
+        "usTSM": -0.5,
+        "usNVDA": 0.72,
+        "usEWY": -0.51,
+        "usAVGO": -0.32,
+        "usSNDK": 0.17,
+        "usGLW": -1.82,
+        "usWDC": -0.79,
+        "usLITE": -1.81,
+        "usMPWR": -0.99
+      },
+      "feature_evidence": {
+        "usTSM": {
+          "change": -0.5,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "TSM.N"
+        },
+        "usNVDA": {
+          "change": 0.72,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "NVDA.OQ"
+        },
+        "usEWY": {
+          "change": -0.51,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote"
+        },
+        "usAVGO": {
+          "change": -0.32,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "AVGO.OQ"
+        },
+        "usSNDK": {
+          "change": 0.17,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "SNDK.OQ"
+        },
+        "usGLW": {
+          "change": -1.82,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:02:55",
+          "source": "tencent_quote",
+          "source_symbol": "GLW.N"
+        },
+        "usWDC": {
+          "change": -0.79,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "WDC.OQ"
+        },
+        "usLITE": {
+          "change": -1.81,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "LITE.OQ"
+        },
+        "usMPWR": {
+          "change": -0.99,
+          "quote_date": "2026-12-24",
+          "quote_time": "2026-12-24 13:00:01",
+          "source": "tencent_quote",
+          "source_symbol": "MPWR.OQ"
+        }
+      },
+      "model_label": "2026Q1重仓穿透模型",
+      "fallback_used": false,
+      "waiting_days": 1,
+      "settlement_note": "等待同一归属日净值公布"
     }
   ],
   "pipeline": {
-    "last_run_at": "2026-12-22T00:03:14+08:00",
-    "quotes_count": 0,
+    "last_run_at": "2026-12-25T17:34:33+08:00",
+    "quotes_count": 21,
     "details_count": 3,
     "alignment_version": "observation-target-v2",
     "legacy_misaligned_records": 17,
     "legacy_last_prediction_at": "2026-07-17T16:38:44+08:00",
     "legacy_last_settlement_at": "2026-07-21T17:13:24+08:00",
-    "heartbeat_at": "2026-12-22T00:03:14+08:00",
+    "heartbeat_at": "2026-12-25T17:34:33+08:00",
     "run_mode": "scheduled",
-    "scheduled_for": "2026-12-21T14:35+08:00",
-    "delay_minutes": 568.23,
-    "observation_date": "2026-12-22",
+    "scheduled_for": "2026-12-25T14:35+08:00",
+    "delay_minutes": 179.55,
+    "observation_date": "2026-12-25",
     "calendar_supported": true,
     "calendar_source": "https://www.sse.com.cn/disclosure/dealinstruc/closed/",
     "trading_day": true,
     "prediction_due": true,
-    "prediction_expected": false,
-    "prediction_window_status": "delayed_cross_day",
-    "prediction_target_date": "2026-12-18",
+    "prediction_expected": true,
+    "prediction_window_status": "delayed_same_day",
+    "prediction_target_date": "2026-12-24",
     "expected_models": 3,
-    "effective_predictions_for_observation": 0,
+    "effective_predictions_for_observation": 3,
     "consecutive_expected_zero_prediction_runs": 0,
     "last_expected_zero_prediction_observation_date": null,
-    "predictions_written": 0,
+    "predictions_written": 3,
     "settlements_written": 0,
     "legacy_records_migrated": 0,
     "quote_error": null,
-    "last_prediction_at": "2026-11-06T22:33:06+08:00",
-    "last_effective_prediction_at": "2026-11-06T22:33:06+08:00",
+    "last_prediction_at": "2026-12-25T17:34:33+08:00",
+    "last_effective_prediction_at": "2026-12-25T17:34:33+08:00",
     "last_settlement_at": "2026-11-10T00:48:18+08:00",
     "last_effective_settlement_at": "2026-11-10T00:48:18+08:00",
-    "scheduled_observation_date": "2026-12-21",
-    "prediction_diagnostics": {}
+    "scheduled_observation_date": "2026-12-25",
+    "prediction_diagnostics": {
+      "history_unsupported_symbol": 5,
+      "axis_accepted": 3,
+      "model_primary_accepted": 2,
+      "prediction_written": 3,
+      "model_primary_coverage_insufficient": 1,
+      "model_fallback_accepted": 1
+    }
   }
 }
