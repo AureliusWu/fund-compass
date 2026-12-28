@@ -251,7 +251,7 @@ function fakeNetwork(sendStatuses = [200], options: {
   }
 }
 
-function fakeModelNetwork(options: { qdii?: boolean; freshPrimary?: boolean } = {}) {
+function fakeModelNetwork(options: { qdii?: boolean; freshPrimary?: boolean; weekendNav?: boolean } = {}) {
   let state: Record<string, unknown> = {}
   let decisionBody: Record<string, unknown> | null = null
   const holdingCodes = ['688001', '688002', '688003', '688004', '688005', '688006']
@@ -273,15 +273,15 @@ function fakeModelNetwork(options: { qdii?: boolean; freshPrimary?: boolean } = 
     if (url.includes('/FundGuZhi/GetFundGZList')) {
       return Response.json({ ErrCode: 0, Data: { list: options.freshPrimary ? [{
         bzdm: '005844', jjjc: name, FType: options.qdii ? 'QDII' : '混合型',
-        dwjz: '1', gsz: '1.01', gszzl: '1%', gzrq: '2026-07-12', gxrq: '2026-07-13 14:29',
+        dwjz: '1', gsz: '1.01', gszzl: '1%', gzrq: '2026-07-10', gxrq: '2026-07-13 14:29',
       }] : [{
         bzdm: '005844', jjjc: name, FType: options.qdii ? 'QDII' : '混合型',
-        dwjz: '1', gsz: '1.01', gszzl: '1%', gzrq: '2026-07-11', gxrq: '2026-07-12',
+        dwjz: '1', gsz: '1.01', gszzl: '1%', gzrq: '2026-07-09', gxrq: '2026-07-10',
       }] } })
     }
     if (url.includes('/f10/lsjz')) return Response.json({ ErrCode: 0, Data: { LSJZList: [
-      { FSRQ: '2026-07-12', DWJZ: '1.0200', JZZZL: '2.00' },
-      { FSRQ: '2026-07-11', DWJZ: '1.0000', JZZZL: '0.50' },
+      { FSRQ: options.weekendNav ? '2026-07-12' : '2026-07-10', DWJZ: '1.0200', JZZZL: '2.00' },
+      { FSRQ: '2026-07-09', DWJZ: '1.0000', JZZZL: '0.50' },
     ] } })
     if (url.includes('/pingzhongdata/')) return new Response(`var fS_name = "${name}";`)
     if (url.includes('/FundArchivesDatas.aspx')) {
@@ -335,12 +335,12 @@ function fakeBudgetedModelNetwork() {
     if (url.includes('/FundGuZhi/GetFundGZList')) {
       return Response.json({ ErrCode: 0, Data: { list: fundCodes.map((code) => ({
         bzdm: code, jjjc: `基金${code}`, FType: '混合型', dwjz: '1', gsz: '1.01', gszzl: '1%',
-        gzrq: '2026-07-11', gxrq: '2026-07-12',
+        gzrq: '2026-07-09', gxrq: '2026-07-10',
       })) } })
     }
     if (url.includes('/f10/lsjz')) return Response.json({ ErrCode: 0, Data: { LSJZList: [
-      { FSRQ: '2026-07-12', DWJZ: '1.0200', JZZZL: '2.00' },
-      { FSRQ: '2026-07-11', DWJZ: '1.0000', JZZZL: '0.50' },
+      { FSRQ: '2026-07-10', DWJZ: '1.0200', JZZZL: '2.00' },
+      { FSRQ: '2026-07-09', DWJZ: '1.0000', JZZZL: '0.50' },
     ] } })
     if (url.includes('/FundArchivesDatas.aspx')) {
       const code = new URL(url).searchParams.get('code') || ''
@@ -1246,7 +1246,7 @@ describe('Cloudflare push worker', () => {
     const body = await response.json() as { items: Array<Record<string, unknown>>; accounting: Record<string, number> }
     expect(body.items[0]).toMatchObject({
       kind: 'holdings_model', status: 'modeled', source: 'eastmoney_holdings_model',
-      base_nav: 1.02, base_nav_date: '2026-07-12', value_date: '2026-07-13',
+      base_nav: 1.02, base_nav_date: '2026-07-10', value_date: '2026-07-13',
       model_coverage: 60, model_quote_count: 6, model_report_date: '2026-06-30',
       source_time_precision: 'datetime',
     })
@@ -1265,6 +1265,16 @@ describe('Cloudflare push worker', () => {
       model_oldest_quote_time: '2026-07-13T14:29:00+08:00',
       model_newest_quote_time: '2026-07-13T14:29:00+08:00',
     })
+  })
+
+  it('preserves a Sunday NAV as reported but does not promote it into a Monday holdings model', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(monday1430)
+    fakeModelNetwork({ weekendNav: true })
+    const response = await worker.fetch(new Request('https://worker.test/estimates?codes=005844'), env)
+    const body = await response.json() as { items: Array<Record<string, unknown>>; accounting: Record<string, number> }
+    expect(body.items[0]).toMatchObject({ kind: 'official_nav', value_date: '2026-07-12', est_realtime: false })
+    expect(body.accounting).toEqual({ primary: 0, model: 0, official: 1, unavailable: 0 })
   })
 
   it('does not apply the generic holdings model to QDII and skips official-only scheduled data', async () => {
