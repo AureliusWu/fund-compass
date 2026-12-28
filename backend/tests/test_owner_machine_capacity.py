@@ -277,7 +277,9 @@ def test_future_evidence_cannot_create_a_machine_run(f):
 
 @pytest.mark.parametrize("day, code", [("2026-10-25", "machine_non_trading_day"),
                                       ("2026-10-01", "machine_non_trading_day"),
-                                      ("2027-01-04", "machine_calendar_unsupported"),
+                                      ("2027-01-01", "machine_non_trading_day"),
+                                      ("2027-01-04", "machine_outside_delivery_window"),
+                                      ("2028-01-03", "machine_calendar_unsupported"),
                                       ("2026-10-27", "machine_outside_delivery_window")])
 def test_non_trading_unsupported_or_wrong_actual_day_never_creates_business_rows(f, day, code):
     before = counts(f)
