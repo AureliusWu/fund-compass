@@ -22,7 +22,7 @@ BEIJING = timezone(timedelta(hours=8))
 MAX_JOURNAL_ROWS = 100_000
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 _KINDS = frozenset({"task", "attempt", "result", "observation"})
-# Reviewed SSE 2026 annual closure notice. Unsupported years are unknown, not
+# Reviewed SSE annual closure notices. Unsupported years are unknown, not
 # trading days. This is a domestic task calendar, not a QDII NAV-date oracle.
 CALENDAR_SOURCE = "https://www.sse.com.cn/disclosure/dealinstruc/closed/"
 HOLIDAYS_2026 = frozenset({
@@ -31,6 +31,14 @@ HOLIDAYS_2026 = frozenset({
     "2026-05-04", "2026-05-05", "2026-06-19", "2026-09-25", "2026-10-01",
     "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07",
 })
+# SSE 2027: https://www.sse.com.cn/disclosure/announcement/general/c/c_20261223_10841920.shtml
+HOLIDAYS_2027 = frozenset({
+    "2027-01-01", "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10",
+    "2027-02-11", "2027-02-12", "2027-04-05", "2027-05-03", "2027-05-04",
+    "2027-05-05", "2027-06-09", "2027-09-15", "2027-10-01", "2027-10-04",
+    "2027-10-05", "2027-10-06", "2027-10-07",
+})
+HOLIDAYS_BY_YEAR = {2026: HOLIDAYS_2026, 2027: HOLIDAYS_2027}
 
 
 class MachineFault(RuntimeError):
@@ -111,9 +119,10 @@ def _source(conn, check):
 def _window(request, stamp):
     planned = datetime.fromisoformat(f"{request.occurrence_date}T{request.slot}:00+08:00")
     actual = stamp.astimezone(BEIJING)
-    if planned.year != 2026:
+    closures = HOLIDAYS_BY_YEAR.get(planned.year)
+    if closures is None:
         raise MachineFault("machine_calendar_unsupported", 409)
-    if planned.weekday() >= 5 or request.occurrence_date in HOLIDAYS_2026:
+    if planned.weekday() >= 5 or request.occurrence_date in closures:
         raise MachineFault("machine_non_trading_day", 409)
     # No late replay of a 14:30 observation. Compensation may begin 14:40, but
     # all new deliveries stop strictly before 14:50 and remain marked actual.
