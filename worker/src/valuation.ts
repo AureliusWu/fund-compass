@@ -1,3 +1,4 @@
+import { cashSession, sessionsBetween } from '../../contracts/cash-exchange-calendar'
 import {
   createExternalRequestBudget,
   ExternalDataError,
@@ -215,19 +216,6 @@ function sourceTimestampMs(value: string): number | null {
     parsed = Date.parse(text)
   }
   return Number.isFinite(parsed) ? parsed : null
-}
-
-function tradingDaysBetween(start: string, end: string): number {
-  const cursor = new Date(`${start}T12:00:00Z`)
-  const finish = new Date(`${end}T12:00:00Z`)
-  if (!Number.isFinite(cursor.getTime()) || !Number.isFinite(finish.getTime()) || cursor >= finish) return 0
-  let tradingDays = 0
-  while (cursor < finish && tradingDays <= 2) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1)
-    const day = cursor.getUTCDay()
-    if (day !== 0 && day !== 6) tradingDays++
-  }
-  return tradingDays
 }
 
 export function beijingDate(now = new Date()): string {
@@ -962,7 +950,13 @@ export function calculateHoldingsModel(
   if (officialBaseDate === today) {
     return { estimate: null, reason: 'official_base_not_prior', rejected }
   }
-  if (tradingDaysBetween(officialBaseDate, today) !== 1) {
+  // A NAV base and an actionable domestic quote must both belong to a real cash session.
+  // Keep the existing independent seven-calendar-day safety limit above, even after a long closure.
+  const baseSession = cashSession('cn', officialBaseDate), quoteSession = cashSession('cn', today)
+  if (baseSession.kind === 'unknown' || quoteSession.kind === 'unknown') {
+    return { estimate: null, reason: 'market_calendar_unverified', rejected }
+  }
+  if (baseSession.kind === 'closed' || quoteSession.kind === 'closed' || sessionsBetween('cn', officialBaseDate, today) !== 1) {
     return { estimate: null, reason: 'official_base_not_previous_trading_day', rejected }
   }
   const usable: Array<{ ratio: number; change: number; quote: HoldingQuote }> = []

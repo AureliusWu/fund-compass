@@ -1,3 +1,4 @@
+import { sessionsBetween } from '../../../contracts/cash-exchange-calendar'
 // 天天基金当前估值表。旧 fundgz 单基金 JSONP 已下线；新表仅给更新日期，
 // 不提供精确分钟，因此必须显示为延迟估值，不能伪装成实时行情。
 
@@ -339,7 +340,9 @@ function beijingEstimateDate(timestamp: number): string {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
-function tradingDaysBetweenEstimateDates(start: string, end: string): number {
+// Unknown/mixed overseas sources have no single verified exchange calendar.
+// A weekday ages their publication clock even during a domestic fund holiday.
+function sourceWeekdaysBetween(start: string, end: string): number {
   const cursor = new Date(`${start}T12:00:00Z`)
   const finish = new Date(`${end}T12:00:00Z`)
   if (!Number.isFinite(cursor.getTime()) || !Number.isFinite(finish.getTime())) return 4
@@ -352,13 +355,13 @@ function tradingDaysBetweenEstimateDates(start: string, end: string): number {
   return tradingDays
 }
 
-function dateLevelEstimateFreshness(value: string | null | undefined, now: number): EstimateDataFreshness {
+function dateLevelEstimateFreshness(value: string | null | undefined, now: number, axis: 'cn_nav' | 'source'): EstimateDataFreshness {
   if (!Number.isFinite(now)) return 'expired'
   const timestamp = parseEstimateTime(value)
   if (timestamp == null || timestamp > now + MAX_FUTURE_ESTIMATE_SKEW_MS) return 'expired'
-  const tradingDays = tradingDaysBetweenEstimateDates(
-    beijingEstimateDate(timestamp), beijingEstimateDate(now),
-  )
+  const start = beijingEstimateDate(timestamp), end = beijingEstimateDate(now)
+  const tradingDays = axis === 'cn_nav' ? sessionsBetween('cn', start, end) : sourceWeekdaysBetween(start, end)
+  if (tradingDays == null) return 'expired'
   if (tradingDays === 0) return 'fresh'
   if (tradingDays <= 2) return 'stale'
   return 'expired'
@@ -394,19 +397,19 @@ export function estimateDataFreshness(
     )
   }
   if (estimate.kind === 'official_nav') {
-    return dateLevelEstimateFreshness(estimate.valueDate || estimate.estTime || estimate.navDate, now)
+    return dateLevelEstimateFreshness(estimate.valueDate || estimate.estTime || estimate.navDate, now, 'cn_nav')
   }
   if (estimate.kind === 'overseas_model') {
-    return dateLevelEstimateFreshness(estimate.generatedAt || estimate.estTime || estimate.valueDate, now)
+    return dateLevelEstimateFreshness(estimate.generatedAt || estimate.estTime || estimate.valueDate, now, 'source')
   }
   if (estimate.kind === 'overseas') {
-    const freshness = dateLevelEstimateFreshness(estimate.estTime || estimate.valueDate || estimate.navDate, now)
+    const freshness = dateLevelEstimateFreshness(estimate.estTime || estimate.valueDate || estimate.navDate, now, 'source')
     return freshness === 'fresh' ? 'stale' : freshness
   }
   const sourceTime = estimate.estTime || estimate.valueDate || estimate.navDate
   return /[ T]\d{1,2}:\d{2}/.test(sourceTime || '')
     ? preciseEstimateFreshness(sourceTime, now)
-    : dateLevelEstimateFreshness(sourceTime, now)
+    : dateLevelEstimateFreshness(sourceTime, now, 'source')
 }
 
 export function preferredDailyMove(
@@ -417,7 +420,7 @@ export function preferredDailyMove(
 ): DailyMove | null {
   if (navMove
     && isOverseasLike(typeOrName, estimate)
-    && dateLevelEstimateFreshness(navMove.date, now) !== 'expired') {
+    && dateLevelEstimateFreshness(navMove.date, now, 'cn_nav') !== 'expired') {
     return {
       change: navMove.change,
       baseNav: navMove.prevNav,

@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
 
@@ -257,3 +258,35 @@ def test_natural_block_and_later_manual_read_are_separate_immutable_observations
     assert blocked["trigger"] == "scheduled" and blocked["execution_status"] == "blocked"
     assert blocked["reason"] == "machine_source_conflict" and blocked["valid_count"] is None
     assert any(row["trigger"] == "manual" and row["execution_status"] == "skipped" for row in observations)
+
+
+@pytest.mark.parametrize("day,problem", [
+    ("2026-12-31", None), ("2027-01-04", None), ("2027-02-15", None), ("2027-10-08", None),
+    ("2027-01-01", "machine_non_trading_day"), ("2027-02-12", "machine_non_trading_day"),
+    ("2027-02-13", "machine_non_trading_day"), ("2027-10-07", "machine_non_trading_day"),
+    ("2028-01-03", "machine_calendar_unsupported"),
+])
+def test_verified_domestic_machine_window(day, problem):
+    request = SimpleNamespace(occurrence_date=day, slot="14:30")
+    stamp = datetime.fromisoformat(day + "T06:31:00+00:00")
+    if problem:
+        with pytest.raises(machine.MachineFault) as caught:
+            machine._window(request, stamp)
+        assert (caught.value.code, caught.value.status) == (problem, 409)
+    else:
+        assert machine._window(request, stamp) == day + "T14:30:00+08:00"
+        with pytest.raises(machine.MachineFault, match="machine_outside_delivery_window"):
+            machine._window(request, stamp.replace(minute=50))
+
+
+def test_machine_calendar_matches_application_and_nav_ledger():
+    # Backend deploys separately; test the explicitly bundled Python tables against the shared asset.
+    import ast
+    root = Path(__file__).resolve().parents[2]
+    holidays = json.loads((root / "contracts/cash-exchange-calendars.json").read_text(encoding="utf-8"))["cn"]["holidays"]
+    ledger = ast.parse((root / "tools/overseas_accuracy.py").read_text(encoding="utf-8"))
+    declared = next(node.value for node in ledger.body if isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == "BUILTIN_NON_TRADING_DATES" for t in node.targets))
+    assert set(holidays) == ast.literal_eval(declared)
+    for year, dates in machine.HOLIDAYS_BY_YEAR.items():
+        assert dates == {date for date in holidays if date[:4] == str(year)}

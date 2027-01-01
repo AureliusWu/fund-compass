@@ -643,3 +643,27 @@ describe('normalizeEstimate', () => {
       .toMatchObject({ label: '净', change: 4, date: '2026-08-11' })
   })
 })
+
+describe('domestic NAV calendar vs overseas source time', () => {
+  const noon = (date: string) => Date.parse(date + 'T12:00:00+08:00')
+  function nav(date: string) {
+    return { ...normalizeEstimate({ name: '测试', dwjz: 1, gsz: 1, gszzl: 0, gztime: date }), kind: 'official_nav' as const, valueDate: date }
+  }
+
+  it('ages a published NAV by domestic sessions, even for a QDII fund', () => {
+    const published = { ...nav('2026-12-31'), name: 'QDII 测试' }
+    expect(estimateDataFreshness(published, noon('2027-01-03'))).toBe('fresh')
+    expect(estimateDataFreshness(published, noon('2027-01-04'))).toBe('stale')
+    expect(estimateDataFreshness(nav('2027-02-04'), noon('2027-02-12'))).toBe('fresh')
+    expect(estimateDataFreshness(nav('2027-02-04'), noon('2027-02-15'))).toBe('stale')
+    expect(estimateDataFreshness(nav('2027-02-04'), noon('2027-02-17'))).toBe('expired')
+    expect(estimateDataFreshness(nav('2027-12-31'), noon('2028-01-01'))).toBe('expired')
+  })
+
+  it('does not extend an overseas quote or model generation time across a mainland holiday', () => {
+    const source = { ...nav('2027-02-04'), estTime: '2027-02-04', generatedAt: '2027-02-04' }
+    for (const kind of ['overseas_model', 'overseas'] as const) {
+      expect(estimateDataFreshness({ ...source, kind }, noon('2027-02-12'))).toBe('expired')
+    }
+  })
+})

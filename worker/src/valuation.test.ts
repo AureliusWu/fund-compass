@@ -649,3 +649,24 @@ describe('bounded external GET', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('mainland session eligibility', () => {
+  const model = (base: string, today: string) => {
+    const disclosed = holdings(base)
+    const at = new Date(today + 'T02:00:00Z')
+    return calculateHoldingsModel({ ...official(), valueDate: base }, disclosed, quotes(disclosed, {
+      sourceTime: today + ' 09:59:00', timestampMs: at.getTime() - 60000,
+    }), at)
+  }
+
+  it('uses Dec 31 as the previous session on Jan 4 but cannot model a closed target or closed base', () => {
+    expect(model('2026-12-31', '2027-01-04').estimate).toMatchObject({ baseNavDate: '2026-12-31' })
+    expect(model('2026-12-30', '2027-01-01').reason).toBe('official_base_not_previous_trading_day')
+    expect(model('2027-01-01', '2027-01-04').reason).toBe('official_base_not_previous_trading_day')
+    expect(model('2027-12-31', '2028-01-03').reason).toBe('market_calendar_unverified')
+  })
+  it('keeps the independent seven-calendar-day safety cutoff even across adjacent sessions', () => {
+    expect(model('2027-02-04', '2027-02-15').reason).toBe('official_base_expired')
+    expect(model('2027-09-30', '2027-10-08').reason).toBe('official_base_expired')
+  })
+})
