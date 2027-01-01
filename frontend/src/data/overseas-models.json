@@ -5,7 +5,7 @@
     "applied_at": "2026-08-13T13:46:49+08:00",
     "legacy_records_excluded": 17
   },
-  "updated_at": "2026-12-31T17:55:12+08:00",
+  "updated_at": "2027-01-01T18:21:01+08:00",
   "models": {
     "539002": {
       "name": "建信新兴市场混合(QDII)A",
@@ -79,26 +79,26 @@
         }
       },
       "candidate": {
-        "version": "candidate-20261231",
-        "created_at": "2026-12-31T17:55:12+08:00",
-        "data_fingerprint": "febb1a3478ceb4f7fdb438f12731cac7b1cab4cdc70adbca8976b69dde5287ac",
-        "data_effective_at": "2026-12-31T17:54:29+08:00",
+        "version": "candidate-20270101",
+        "created_at": "2027-01-01T18:21:01+08:00",
+        "data_fingerprint": "4e1fb84094cf8c682002c20c92818536176c0d4460eca20e3a0b199eef8f4249",
+        "data_effective_at": "2027-01-01T18:20:19+08:00",
         "status": "rejected",
-        "samples": 30,
+        "samples": 31,
         "split_date": "2026-09-28",
         "train_samples": 21,
-        "validation_samples": 9,
+        "validation_samples": 10,
         "baseline": {
-          "samples": 9,
-          "mae": 0.7326,
-          "bias": 0.4362,
+          "samples": 10,
+          "mae": 0.6709,
+          "bias": 0.4042,
           "direction_accuracy": 100.0,
           "extreme_mae": 0.7797
         },
         "candidate": {
-          "samples": 9,
-          "mae": 1.2153,
-          "bias": 1.0051,
+          "samples": 10,
+          "mae": 1.154,
+          "bias": 0.9648,
           "direction_accuracy": 100.0,
           "extreme_mae": 2.2135
         },
@@ -157,9 +157,9 @@
         "min_samples": 20,
         "poor_cycles": 0,
         "drift_evidence": {
-          "samples": 30,
-          "previous_mae": 0.561,
-          "recent_mae": 0.798,
+          "samples": 31,
+          "previous_mae": 0.637,
+          "recent_mae": 0.671,
           "recent_direction_accuracy": 100.0
         },
         "active_change_policy": "explicit_admin_only",
@@ -240,14 +240,14 @@
         }
       },
       "candidate": {
-        "version": "candidate-20261231",
-        "created_at": "2026-12-31T17:55:12+08:00",
-        "data_fingerprint": "d99b3fd23d2c833051ec2a6b2ce7152a62e9ba35b14ce4f33f08033c62205d80",
-        "data_effective_at": "2026-12-31T17:54:29+08:00",
+        "version": "candidate-20270101",
+        "created_at": "2027-01-01T18:21:01+08:00",
+        "data_fingerprint": "03619cc58afb21c796a0d357e30d036714ccd18834d3e7689c1239d8d985dd46",
+        "data_effective_at": "2027-01-01T18:20:19+08:00",
         "status": "rejected",
-        "samples": 22,
-        "split_date": "2026-10-19",
-        "train_samples": 15,
+        "samples": 23,
+        "split_date": "2026-10-20",
+        "train_samples": 16,
         "validation_samples": 7,
         "baseline": {
           "samples": 0,
@@ -288,9 +288,9 @@
         "min_samples": 20,
         "poor_cycles": 0,
         "drift_evidence": {
-          "samples": 22,
-          "previous_mae": 1.414,
-          "recent_mae": 1.902,
+          "samples": 23,
+          "previous_mae": 1.197,
+          "recent_mae": 2.005,
           "recent_direction_accuracy": 60.0
         },
         "active_change_policy": "explicit_admin_only",
@@ -371,27 +371,27 @@
         }
       },
       "candidate": {
-        "version": "candidate-20261231",
-        "created_at": "2026-12-31T17:55:12+08:00",
-        "data_fingerprint": "3166f3914d9bc5b6d70c1aa4d279c6d89046f0a84ab9a1b036f706ce0d3f144b",
-        "data_effective_at": "2026-12-31T17:54:29+08:00",
+        "version": "candidate-20270101",
+        "created_at": "2027-01-01T18:21:01+08:00",
+        "data_fingerprint": "65e600d079b6ee17be7c8f3de0fa6b9fa40ad2bf7aa7d3e05a86be4556ceed4f",
+        "data_effective_at": "2027-01-01T18:20:19+08:00",
         "status": "rejected",
-        "samples": 26,
+        "samples": 27,
         "split_date": "2026-09-22",
         "train_samples": 18,
-        "validation_samples": 8,
+        "validation_samples": 9,
         "baseline": {
-          "samples": 8,
-          "mae": 0.5726,
-          "bias": 0.0522,
+          "samples": 9,
+          "mae": 0.5243,
+          "bias": 0.0616,
           "direction_accuracy": 100.0,
           "extreme_mae": 0.4317
         },
         "candidate": {
-          "samples": 8,
-          "mae": 0.6342,
-          "bias": 0.5236,
-          "direction_accuracy": 75.0,
+          "samples": 9,
+          "mae": 0.6231,
+          "bias": 0.5249,
+          "direction_accuracy": 77.8,
           "extreme_mae": 0.4409
         },
         "parameters": {
@@ -449,9 +449,9 @@
         "min_samples": 20,
         "poor_cycles": 0,
         "drift_evidence": {
-          "samples": 26,
-          "previous_mae": 0.663,
-          "recent_mae": 0.615,
+          "samples": 27,
+          "previous_mae": 0.588,
+          "recent_mae": 0.589,
           "recent_direction_accuracy": 100.0
         },
         "active_change_policy": "explicit_admin_only",
